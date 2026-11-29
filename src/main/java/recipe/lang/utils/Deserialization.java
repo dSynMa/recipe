@@ -57,13 +57,25 @@ public class Deserialization {
         }
     }
 
+    /** Parse a JSON scalar as an integer instead of allowing getInt() to wrap. */
+    private static int jsonInteger(JSONObject object, String key) {
+        Object raw = object.get(key);
+        String text = String.valueOf(raw).trim();
+        try {
+            return (java.lang.Integer) Integer.getType().interpret(text);
+        } catch (MismatchingTypeException e) {
+            throw new IllegalArgumentException("Invalid integer literal '" + text
+                + "': " + e.getMessage(), e);
+        }
+    }
+
     public static Type deserializeType(JSONObject jObj) throws Exception {
         if (jObj.has("customType")) {
             JSONObject customType = jObj.getJSONObject("customType");
             return Enum.getEnum(customType.getString("$refText"));
         } else if (jObj.has("rangeType")) {
             JSONObject jRange = jObj.getJSONObject("rangeType");
-            return new BoundedInteger(jRange.getInt("lower"), jRange.getInt("upper"));
+            return new BoundedInteger(jsonInteger(jRange, "lower"), jsonInteger(jRange, "upper"));
         } else if (jObj.has("builtinType")) {
             String bt = jObj.getString("builtinType");
             switch (bt) {
@@ -105,7 +117,7 @@ public class Deserialization {
         Type type;
         switch (jExpr.getString("$type")) {
             case "NumberLiteral":
-                int literal = jExpr.getInt("value");
+                int literal = jsonInteger(jExpr, "value");
                 return new TypedValue<Integer>(Integer.getType(), String.valueOf(literal));
             case "Myself":
                 context.markUsed(Config.myselfKeyword);
@@ -337,7 +349,7 @@ public class Deserialization {
         try {
             Expression expr = deserializeExpr(jPhi, ctx);
             return new Atom(expr);
-        } catch (Exception e) {
+        } catch (ParsingException notAnExpression) {
             return deserializeLTOL(jPhi, ctx);
         }
     }
