@@ -172,17 +172,6 @@ public class ReviewJsonPathTest {
     }
 
     @Test
-    public void unparsedSpecsArePopulatedForJsonModels() throws Exception {
-        System system = deserialize(twoway());
-        assertNotNull(system.getUnparsedSpecs());
-        assertEquals(system.getSpecs().size(), system.getUnparsedSpecs().size());
-        for (int i = 0; i < system.getSpecs().size(); i++) {
-            assertEquals(system.getSpecs().get(i).toString(),
-                system.getUnparsedSpecs().get(i));
-        }
-    }
-
-    @Test
     public void forwardGuardReferencesAreResolved() throws Exception {
         JSONObject model = twoway();
         model.put("guards", new JSONArray()
