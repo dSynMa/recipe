@@ -226,9 +226,9 @@ public class Server {
             system = parseSystem(script);
             return "{\"symbolic\" : " + system.isSymbolic() + "}";
         } catch (ParseError parseError){
-            return "{ \"error\" : \"" + parseError.getFailure().toString() + "\"}";
+            return buildError(parseError.getFailure().toString());
         } catch (Exception e) {
-            return "{ \"error\" : \"" + e.getMessage() + "\"}";
+            return buildError(Objects.toString(e.getMessage(), e.toString()));
         }
     }
 
