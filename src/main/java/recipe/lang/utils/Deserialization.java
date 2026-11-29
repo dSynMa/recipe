@@ -57,16 +57,18 @@ public class Deserialization {
         }
     }
 
-    /** Parse a JSON scalar as an integer instead of allowing getInt() to wrap. */
-    private static int jsonInteger(JSONObject object, String key) {
-        Object raw = object.get(key);
-        String text = String.valueOf(raw).trim();
+    /** Parse an integer literal instead of allowing getInt() to wrap. */
+    private static int integerValue(String text) {
         try {
             return (java.lang.Integer) Integer.getType().interpret(text);
         } catch (MismatchingTypeException e) {
             throw new IllegalArgumentException("Invalid integer literal '" + text
                 + "': " + e.getMessage(), e);
         }
+    }
+
+    private static int jsonInteger(JSONObject object, String key) {
+        return integerValue(String.valueOf(object.get(key)).trim());
     }
 
     public static Type deserializeType(JSONObject jObj) throws Exception {
@@ -119,6 +121,19 @@ public class Deserialization {
             case "NumberLiteral":
                 int literal = jsonInteger(jExpr, "value");
                 return new TypedValue<Integer>(Integer.getType(), String.valueOf(literal));
+            case "UMinus": {
+                JSONObject operand = jExpr.getJSONObject("expr");
+                if ("NumberLiteral".equals(operand.optString("$type"))) {
+                    String raw = String.valueOf(operand.get("value")).trim();
+                    String negated = raw.startsWith("-") ? raw.substring(1) : "-" + raw;
+                    return new TypedValue<Integer>(Integer.getType(),
+                        String.valueOf(integerValue(negated)));
+                }
+                return new Subtraction(
+                    (Expression<recipe.lang.types.Number>) (Expression) new TypedValue<Integer>(
+                        Integer.getType(), "0"),
+                    (Expression<recipe.lang.types.Number>) (Expression) deserializeExpr(operand, context));
+            }
             case "Myself":
                 context.markUsed(Config.myselfKeyword);
                 return new TypedVariable<Enum>(Enum.getEnum(Config.locationLabel), Config.myselfKeyword);
@@ -270,7 +285,16 @@ public class Deserialization {
             for (int i = 0; i < jQuants.length(); i++) {
                 JSONObject jq = jQuants.getJSONObject(i);
                 String qName = jq.getString("name");
-                Type qType = deserializeQType(jq.getJSONArray("kinds"), ctx);
+                Type qType;
+                if (jq.has("anyKind")) {
+                    String anyKind = jq.getString("anyKind");
+                    if (!"Agent".equals(anyKind)) {
+                        throw new ParsingException("Unsupported quantifier kind: " + anyKind);
+                    }
+                    qType = new UnionType(new ArrayList<>(Config.getAgentType().getTypes()));
+                } else {
+                    qType = deserializeQType(jq.getJSONArray("kinds"), ctx);
+                }
                 quantVars.add(new TypedVariable<Type>(qType, qName));
                 ctx.set(qName, qType);
             }
@@ -322,6 +346,23 @@ public class Deserialization {
                         return new recipe.lang.ltol.Or(new recipe.lang.ltol.Not(lhs), rhs);
                     case "<->":
                         return new recipe.lang.ltol.Iff(lhs, rhs);
+                    case "==":
+                    case "=":
+                        return new recipe.lang.ltol.Iff(lhs, rhs);
+                    case "!=":
+                        return new recipe.lang.ltol.Not(
+                            new recipe.lang.ltol.Iff(lhs, rhs));
+                    case "U":
+                        return new recipe.lang.ltol.Until(lhs, rhs);
+                    case "W":
+                        return new recipe.lang.ltol.Or(
+                            new recipe.lang.ltol.Globally(lhs),
+                            new recipe.lang.ltol.Until(lhs, rhs));
+                    case "R":
+                        return new recipe.lang.ltol.Not(
+                            new recipe.lang.ltol.Until(
+                                new recipe.lang.ltol.Not(lhs),
+                                new recipe.lang.ltol.Not(rhs)));
                     default:
                         throw new Exception("Unexpected operator " + op);
                 }

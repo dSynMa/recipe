@@ -37,6 +37,13 @@ public class ReviewJsonPathTest {
         return new JSONObject().put("$type", "NumberLiteral").put("value", value);
     }
 
+    private static JSONObject uminus(JSONObject expr) {
+        return new JSONObject()
+            .put("$type", "UMinus")
+            .put("operator", "-")
+            .put("expr", expr);
+    }
+
     private static JSONObject spec(JSONObject expr) {
         return new JSONObject()
             .put("$type", "Ltol")
@@ -81,11 +88,25 @@ public class ReviewJsonPathTest {
 
     @Test
     public void unaryMinusIsDeserialized() throws Exception {
-        JSONObject uminus = new JSONObject()
-            .put("$type", "UMinus")
-            .put("operator", "-")
-            .put("expr", number(1));
-        deserialize(modelWithSpec(twoway(), spec(uminus)));
+        deserialize(modelWithSpec(twoway(), spec(uminus(number(1)))));
+    }
+
+    @Test
+    public void unaryMinusOfALiteralIsFolded() throws Exception {
+        System system = deserialize(modelWithSpec(twoway(), spec(uminus(number(1)))));
+        assertEquals("-1", system.getSpecs().get(0).toString());
+    }
+
+    @Test
+    public void unaryMinusOfTheMinimumIntegerIsValid() throws Exception {
+        System system = deserialize(modelWithSpec(twoway(), spec(uminus(number(2147483648L)))));
+        assertEquals("-2147483648", system.getSpecs().get(0).toString());
+    }
+
+    @Test
+    public void unaryMinusOverflowIsRejected() throws Exception {
+        assertThrows(IllegalArgumentException.class, () ->
+            System.deserialize(modelWithSpec(twoway(), spec(uminus(number(2147483649L))))));
     }
 
     @Test
