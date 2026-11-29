@@ -167,18 +167,22 @@ public abstract class Process {
                 } else if (jWhere.has("any")) {
                     location = new AnyLocation();
                 } else if (jWhere.has("predicate")) {
-                    Expression predicate = Deserialization.deserializeExpr(
-                        jWhere.getJSONObject("predicate"), ctx);
-                    if (predicate instanceof TypedVariable) {
-                        TypedVariable tv = (TypedVariable) predicate;
-                        if (tv.getType() != null
-                                && tv.getType().equals(Enum.getEnum(Config.locationLabel))) {
-                            location = new NamedLocation(tv);
+                    JSONObject jPredicate = jWhere.getJSONObject("predicate");
+                    if ("Myself".equals(jPredicate.optString("$type"))) {
+                        location = new SelfLocation();
+                    } else {
+                        Expression predicate = Deserialization.deserializeExpr(jPredicate, ctx);
+                        if (predicate instanceof TypedVariable) {
+                            TypedVariable tv = (TypedVariable) predicate;
+                            if (tv.getType() != null
+                                    && tv.getType().equals(Enum.getEnum(Config.locationLabel))) {
+                                location = new NamedLocation(tv);
+                            } else {
+                                location = new PredicateLocation((Expression<Boolean>) predicate);
+                            }
                         } else {
                             location = new PredicateLocation((Expression<Boolean>) predicate);
                         }
-                    } else {
-                        location = new PredicateLocation((Expression<Boolean>) predicate);
                     }
                 } else if (jWhere.has("location")) {
                     String name = jWhere.getJSONObject("location").getString("$refText");
