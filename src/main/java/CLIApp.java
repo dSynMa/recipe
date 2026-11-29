@@ -38,6 +38,18 @@ public class CLIApp
 
     static String npm = isWindows() ? "npm.cmd" : "npm";
 
+    /**
+     * Directory used by {@code -tmp}. The option advertises {@code $TMPDIR},
+     * but Java's temp-file APIs otherwise use {@code java.io.tmpdir}.
+     */
+    static Path tempDirectory() {
+        String tmpdir = System.getenv("TMPDIR");
+        if (tmpdir == null || tmpdir.trim().isEmpty()) {
+            tmpdir = System.getProperty("java.io.tmpdir");
+        }
+        return Path.of(tmpdir);
+    }
+
     public static void main( String[] args ) throws Exception
     {
         Options options = new Options();
@@ -147,8 +159,7 @@ public class CLIApp
             if (cmd.hasOption("smv")) {
                 Path smvPath;
                 if (cmd.hasOption("tmp")) {
-                    File tmpFile = File.createTempFile(name, ".smv");
-                    smvPath = tmpFile.toPath();
+                    smvPath = Files.createTempFile(tempDirectory(), name, ".smv");
                     System.err.println(smvPath);
                 } else {
                     smvPath = Path.of(name + ".smv");
@@ -158,7 +169,7 @@ public class CLIApp
             if (cmd.hasOption("dot")) {
                 Path directory;
                 if (cmd.hasOption("tmp")) {
-                    directory = Files.createTempDirectory(name);
+                    directory = Files.createTempDirectory(tempDirectory(), name);
                 } else if (!Files.exists(Path.of(name))) {
                     directory = Files.createDirectory(Path.of(name));
                 } else {

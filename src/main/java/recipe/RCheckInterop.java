@@ -77,12 +77,15 @@ public class RCheckInterop {
     public static System parseAndDeserialize(String script) throws Exception {
         File tmp = File.createTempFile("rcheck", ".rcp");
         tmp.deleteOnExit();
-        FileWriter fw = new FileWriter(tmp);
-        fw.write(script);
-        fw.close();
-        JSONObject jo = RCheckInterop.parse(tmp.toPath());
-        tmp.delete();
-        return recipe.lang.System.deserialize(jo);
+        try {
+            try (FileWriter fw = new FileWriter(tmp)) {
+                fw.write(script);
+            }
+            JSONObject jo = RCheckInterop.parse(tmp.toPath());
+            return recipe.lang.System.deserialize(jo);
+        } finally {
+            tmp.delete();
+        }
     }
 
 }
