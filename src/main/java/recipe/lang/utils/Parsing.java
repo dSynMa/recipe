@@ -47,6 +47,20 @@ public class Parsing {
         return name;
     }
 
+    public static String enumTypeName(String name) {
+        declarationName(name);
+        if (name.equals(Config.locationLabel)) {
+            throw new IllegalArgumentException("Invalid name '" + name
+                + "': '" + Config.locationLabel + "' is reserved for the built-in location type.");
+        }
+        if (name.equals(Config.channelLabel)) {
+            throw new IllegalArgumentException("Invalid name '" + name
+                + "': '" + Config.channelLabel + "' is reserved for the built-in channel type; "
+                + "use 'channels:' to declare channels.");
+        }
+        return name;
+    }
+
     /** Check names emitted as unqualified nuXmv constants, not prefixed local variables. */
     public static String constantName(String name) {
         declarationName(name);
@@ -361,7 +375,7 @@ public class Parsing {
                             .seq(CharacterParser.word().plus().trim().flatten().separatedBy(CharacterParser.of(',').trim()))
                             .seq(CharacterParser.of('}').trim())
                             .map((List<Object> values) -> {
-                                String enumName = declarationName(((String) values.get(1)).trim());
+                                String enumName = enumTypeName(((String) values.get(1)).trim());
                                 List<String> enumValues = new ArrayList<>();
                                 for(Object v : (List<Object>) values.get(3)){
                                     if(v.getClass().equals(String.class)){

@@ -140,7 +140,7 @@ public class ReviewParserTest {
 
     @Test
     public void locationKeywordConflictIsReportedAsReserved() throws Exception {
-        String script = String.join("\n",
+        assertReservedMessage(String.join("\n",
             "channels: c",
             "enum location { a }",
             "agent A",
@@ -148,8 +148,23 @@ public class ReviewParserTest {
             "    init: !sent",
             "    receive-guard: TRUE",
             "    repeat: send: <TRUE> c! TRUE() [sent := TRUE]",
-            "system = A(a, TRUE)");
+            "system = A(a, TRUE)"));
+    }
 
+    @Test
+    public void channelKeywordConflictIsReportedAsReserved() throws Exception {
+        assertReservedMessage(String.join("\n",
+            "channels: c",
+            "enum channel { c }",
+            "agent A",
+            "    local: sent: boolean",
+            "    init: !sent",
+            "    receive-guard: TRUE",
+            "    repeat: send: <TRUE> c! TRUE() [sent := TRUE]",
+            "system = A(a, TRUE)"));
+    }
+
+    private static void assertReservedMessage(String script) throws Exception {
         String message;
         try {
             Result parsed = parse(script);
