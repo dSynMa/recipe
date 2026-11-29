@@ -1,0 +1,361 @@
+package recipe.analysis;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+
+import recipe.lang.System;
+import recipe.lang.ltol.BigAnd;
+
+import static org.junit.Assert.*;
+
+/**
+ * Regression tests for the JSON/editor path issues raised in the review of
+ * recipe#51. These tests intentionally expose the current behaviour.
+ */
+public class ReviewJsonPathTest {
+
+    private static JSONObject resource(String name) throws Exception {
+        try (InputStream input = ReviewJsonPathTest.class.getResourceAsStream(name)) {
+            assertNotNull(name, input);
+            return new JSONObject(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
+
+    private static JSONObject twoway() throws Exception {
+        return resource("/recipe/analysis/deserialization/twoway.json");
+    }
+
+    private static JSONObject bool(String value) {
+        return new JSONObject().put("$type", "BoolLiteral").put("value", value);
+    }
+
+    private static JSONObject number(long value) {
+        return new JSONObject().put("$type", "NumberLiteral").put("value", value);
+    }
+
+    private static JSONObject spec(JSONObject expr) {
+        return new JSONObject()
+            .put("$type", "Ltol")
+            .put("quants", new JSONArray())
+            .put("expr", expr);
+    }
+
+    private static JSONObject modelWithSpec(JSONObject model, JSONObject spec) {
+        return model.put("specs", new JSONArray().put(spec));
+    }
+
+    @Test
+    public void quantifiersAreAppliedOutsideIn() throws Exception {
+        System system = System.deserialize(
+            resource("/recipe/analysis/review/quantifier-order.json"));
+        assertTrue("forall should wrap exists",
+            system.getSpecs().get(1) instanceof BigAnd);
+    }
+
+    @Test
+    public void untilIsDeserialized() throws Exception {
+        System system = System.deserialize(
+            resource("/recipe/analysis/review/until.json"));
+        assertEquals(2, system.getSpecs().size());
+    }
+
+    @Test
+    public void unaryMinusIsDeserialized() throws Exception {
+        JSONObject uminus = new JSONObject()
+            .put("$type", "UMinus")
+            .put("operator", "-")
+            .put("expr", number(1));
+        System.deserialize(modelWithSpec(twoway(), spec(uminus)));
+    }
+
+    @Test
+    public void anyKindQuantifiersAreDeserialized() throws Exception {
+        JSONObject quantifier = new JSONObject()
+            .put("$type", "LtolQuant")
+            .put("op", "forall")
+            .put("name", "a")
+            .put("anyKind", "Agent");
+        JSONObject quantified = new JSONObject()
+            .put("$type", "Ltol")
+            .put("quants", new JSONArray().put(quantifier))
+            .put("expr", bool("true"));
+
+        System.deserialize(modelWithSpec(twoway(), quantified));
+    }
+
+    @Test
+    public void integerLiteralOverflowIsRejectedByTheIntegerParser() throws Exception {
+        assertThrows(IllegalArgumentException.class, () ->
+            System.deserialize(modelWithSpec(twoway(), spec(number(2147483648L)))));
+    }
+
+    @Test
+    public void rangeBoundOverflowIsRejectedByTheIntegerParser() throws Exception {
+        JSONObject model = twoway();
+        JSONObject range = model.getJSONArray("agents").getJSONObject(0)
+            .getJSONArray("locals").getJSONObject(2).getJSONObject("rangeType");
+        range.put("lower", 4294967296L);
+        range.put("upper", 4294967297L);
+
+        assertThrows(IllegalArgumentException.class, () -> System.deserialize(model));
+    }
+
+    @Test
+    public void channelObservationReadsTheSerializedChanField() throws Exception {
+        JSONObject model = twoway();
+        model.put("enums", new JSONArray().put(new JSONObject()
+            .put("$type", "Enum")
+            .put("name", "channel")
+            .put("cases", new JSONArray().put(new JSONObject()
+                .put("$type", "Case")
+                .put("name", "c")))));
+        JSONObject observation = new JSONObject()
+            .put("$type", "ChannelObs")
+            .put("operator", "==")
+            .put("chan", new JSONObject().put("$refText", "c"));
+        JSONObject diamond = new JSONObject()
+            .put("$type", "Diamond")
+            .put("obs", observation)
+            .put("expr", bool("true"));
+
+        System.deserialize(modelWithSpec(model, spec(diamond)));
+    }
+
+    @Test
+    public void channelObservationUsesTheChanVariable() throws Exception {
+        JSONObject observation = new JSONObject()
+            .put("$type", "ChannelObs")
+            .put("operator", "==")
+            .put("bcast", "*");
+        JSONObject diamond = new JSONObject()
+            .put("$type", "Diamond")
+            .put("obs", observation)
+            .put("expr", bool("true"));
+
+        String output = ToNuXmv.transform(System.deserialize(modelWithSpec(twoway(), spec(diamond))));
+        assertTrue(output, output.contains("<chan = *>"));
+    }
+
+    @Test
+    public void observationInequalityIsPreserved() throws Exception {
+        JSONObject observation = new JSONObject()
+            .put("$type", "ChannelObs")
+            .put("operator", "!=")
+            .put("bcast", "*");
+        JSONObject diamond = new JSONObject()
+            .put("$type", "Diamond")
+            .put("obs", observation)
+            .put("expr", bool("true"));
+
+        String output = ToNuXmv.transform(System.deserialize(modelWithSpec(twoway(), spec(diamond))));
+        assertTrue(output, output.contains("!= *"));
+    }
+
+    @Test
+    public void unparsedSpecsArePopulatedForJsonModels() throws Exception {
+        System system = System.deserialize(twoway());
+        assertNotNull(system.getUnparsedSpecs());
+        assertEquals(1, system.getUnparsedSpecs().size());
+    }
+
+    @Test
+    public void forwardGuardReferencesAreResolved() throws Exception {
+        JSONObject model = twoway();
+        model.put("guards", new JSONArray()
+            .put(new JSONObject()
+                .put("$type", "Guard")
+                .put("name", "g1")
+                .put("params", new JSONArray())
+                .put("body", new JSONObject()
+                    .put("$type", "GuardCall")
+                    .put("guard", new JSONObject().put("$refText", "g2"))
+                    .put("args", new JSONArray())))
+            .put(new JSONObject()
+                .put("$type", "Guard")
+                .put("name", "g2")
+                .put("params", new JSONArray())
+                .put("body", bool("true"))));
+
+        System.deserialize(model);
+    }
+
+    @Test
+    public void ltolEqualityOperatorsAreDeserialized() throws Exception {
+        JSONObject left = new JSONObject()
+            .put("$type", "Globally")
+            .put("operator", "G")
+            .put("expr", bool("true"));
+        JSONObject right = new JSONObject()
+            .put("$type", "Globally")
+            .put("operator", "G")
+            .put("expr", bool("false"));
+        JSONObject comparison = new JSONObject()
+            .put("$type", "BinExpr")
+            .put("operator", "==")
+            .put("left", left)
+            .put("right", right);
+
+        System.deserialize(modelWithSpec(twoway(), spec(comparison)));
+    }
+
+    @Test
+    public void messageFieldsAreRejectedInAgentInitializers() throws Exception {
+        JSONObject model = twoway();
+        model.getJSONArray("agents").getJSONObject(0).put("init", new JSONObject()
+            .put("$type", "Ref")
+            .put("variable", new JSONObject().put("$refText", "NAME")));
+
+        assertThrows(Exception.class, () -> System.deserialize(model));
+    }
+
+    @Test
+    public void messageFieldsAreRejectedInObservations() throws Exception {
+        JSONObject observation = new JSONObject()
+            .put("$type", "Ref")
+            .put("variable", new JSONObject().put("$refText", "NAME"));
+        JSONObject diamond = new JSONObject()
+            .put("$type", "Diamond")
+            .put("obs", observation)
+            .put("expr", bool("true"));
+
+        assertThrows(Exception.class, () ->
+            System.deserialize(modelWithSpec(twoway(), spec(diamond))));
+    }
+
+    @Test
+    public void messageFieldsCannotBeAssignedFromOtherMessageFields() throws Exception {
+        JSONObject model = twoway();
+        JSONObject get = findFirst(model.getJSONArray("agents").getJSONObject(0), "Get");
+        assertNotNull(get);
+        get.getJSONArray("data").getJSONObject(0).put("right", new JSONObject()
+            .put("$type", "Ref")
+            .put("variable", new JSONObject().put("$refText", "NAME")));
+
+        assertThrows(Exception.class, () -> System.deserialize(model));
+    }
+
+    @Test
+    public void missingAgentInitializerIsReportedClearly() throws Exception {
+        JSONObject model = twoway();
+        model.getJSONArray("agents").getJSONObject(0).remove("init");
+
+        Exception failure = assertThrows(Exception.class, () -> System.deserialize(model));
+        assertTrue(String.valueOf(failure.getMessage()), failure.getMessage().contains("init"));
+        assertFalse(String.valueOf(failure.getMessage()), failure.getMessage().contains("JSONObject"));
+    }
+
+    @Test
+    public void jsonGetMyselfIsRejectedLikeGetSelf() throws Exception {
+        System system = System.deserialize(
+            resource("/recipe/analysis/review/get-myself.json"));
+        Exception failure = assertThrows(Exception.class, () -> ToNuXmv.transform(system));
+        assertEquals("GET@SELF is not allowed.", failure.getMessage());
+    }
+
+    @Test
+    public void p2pObservationFiresWhenASupplyGetPairRuns() throws Exception {
+        System system = System.deserialize(
+            resource("/recipe/analysis/review/twoway-p2p.json"));
+        String output = ToNuXmv.transform(system);
+        TranslationTestModels.assertCtl(output, "EX obs0", true);
+    }
+
+    @Test
+    public void instanceNamesMustBeValidConstants() throws Exception {
+        JSONObject model = twoway();
+        model.getJSONArray("system").getJSONObject(0).put("name", "one-two");
+
+        assertThrows(IllegalArgumentException.class, () -> System.deserialize(model));
+    }
+
+    @Test
+    public void instanceNamesAreVisibleInsideAgentBodies() throws Exception {
+        JSONObject model = twoway();
+        JSONObject update = findFirst(model.getJSONArray("agents").getJSONObject(0), "UpdateAssign");
+        assertNotNull(update);
+        update.put("left", new JSONObject().put("$refText", "loc1"));
+        update.put("right", new JSONObject()
+            .put("$type", "Ref")
+            .put("variable", new JSONObject().put("$refText", "two")));
+
+        System.deserialize(model);
+    }
+
+
+    @Test
+    public void getterObservationIsEvaluatedForGetTransitions() throws Exception {
+        System system = System.deserialize(
+            resource("/recipe/analysis/review/twoway-getter.json"));
+        String output = ToNuXmv.transform(system);
+        TranslationTestModels.assertCtl(output, "EX obs0", true);
+    }
+
+    @Test
+    public void qualifiedReferencesUseTheInstanceDeclarationType() throws Exception {
+        JSONObject model = twoway();
+        JSONObject agent = model.getJSONArray("agents").getJSONObject(0);
+        agent.getJSONArray("locals").put(new JSONObject()
+            .put("$type", "Local")
+            .put("name", "flag")
+            .put("builtinType", "bool"));
+        model.put("guards", new JSONArray().put(new JSONObject()
+            .put("$type", "Guard")
+            .put("name", "isSet")
+            .put("params", new JSONArray().put(new JSONObject()
+                .put("$type", "Param")
+                .put("name", "v")
+                .put("builtinType", "bool")))
+            .put("body", new JSONObject()
+                .put("$type", "Ref")
+                .put("variable", new JSONObject().put("$refText", "v")))));
+        JSONObject qualified = new JSONObject()
+            .put("$type", "QualifiedRef")
+            .put("instance", new JSONObject().put("$refText", "one"))
+            .put("variable", new JSONObject().put("$refText", "flag"));
+        JSONObject call = new JSONObject()
+            .put("$type", "GuardCall")
+            .put("guard", new JSONObject().put("$refText", "isSet"))
+            .put("args", new JSONArray().put(qualified));
+
+        System.deserialize(modelWithSpec(model, spec(call)));
+    }
+
+
+    @Test
+    public void getterObservationForBroadcastIsResolved() throws Exception {
+        JSONObject model = resource("/recipe/analysis/deserialization/broadcast.json");
+        JSONObject observation = new JSONObject()
+            .put("$type", "GetterObs")
+            .put("getter", new JSONObject().put("$refText", "r"));
+        JSONObject diamond = new JSONObject()
+            .put("$type", "Diamond")
+            .put("obs", observation)
+            .put("expr", bool("true"));
+        model.getJSONArray("specs").put(spec(diamond));
+
+        String output = ToNuXmv.transform(System.deserialize(model));
+        TranslationTestModels.assertValid(output);
+    }
+
+    private static JSONObject findFirst(Object value, String type) {
+        if (value instanceof JSONObject) {
+            JSONObject object = (JSONObject) value;
+            if (type.equals(object.optString("$type"))) return object;
+            for (String key : object.keySet()) {
+                JSONObject found = findFirst(object.get(key), type);
+                if (found != null) return found;
+            }
+        } else if (value instanceof JSONArray) {
+            JSONArray array = (JSONArray) value;
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject found = findFirst(array.get(i), type);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+}
