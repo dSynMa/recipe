@@ -286,7 +286,13 @@ public class System{
             }
         }
 
-        return new System(msgStruct, propIds, guardDefinitions, agentsSet, instances, specs);
+        List<String> unparsedSpecs = new ArrayList<>(specs.size());
+        for (LTOL spec : specs) {
+            unparsedSpecs.add(spec.toString());
+        }
+        System system = new System(msgStruct, propIds, guardDefinitions, agentsSet, instances, specs);
+        system.setUnparsedSpecs(unparsedSpecs);
+        return system;
     }
 
     public static Parser parser(){

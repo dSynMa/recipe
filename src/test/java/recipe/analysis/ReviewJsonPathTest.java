@@ -175,7 +175,11 @@ public class ReviewJsonPathTest {
     public void unparsedSpecsArePopulatedForJsonModels() throws Exception {
         System system = deserialize(twoway());
         assertNotNull(system.getUnparsedSpecs());
-        assertEquals(1, system.getUnparsedSpecs().size());
+        assertEquals(system.getSpecs().size(), system.getUnparsedSpecs().size());
+        for (int i = 0; i < system.getSpecs().size(); i++) {
+            assertEquals(system.getSpecs().get(i).toString(),
+                system.getUnparsedSpecs().get(i));
+        }
     }
 
     @Test
