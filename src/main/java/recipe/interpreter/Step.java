@@ -140,7 +140,43 @@ public class Step {
                 if (expectedObservation == null) return false;
                 Observation descriptor = obsMap.get(obsVar);
                 if (descriptor == null) return false;
-                if (stutter || inboundTransition == null || !(inboundTransition.getProducerProcess() instanceof SendProcess)) {
+                if (stutter || inboundTransition == null) {
+                    if (expectedObservation) return false;
+                    continue;
+                }
+                if (inboundTransition.getProducerProcess() instanceof SupplyProcess) {
+                    try {
+                        AgentInstance supplier = inboundTransition.getProducer();
+                        Set<AgentInstance> consumers = inboundTransition.getConsumers();
+                        if (consumers.size() != 1) {
+                            if (expectedObservation) return false;
+                            continue;
+                        }
+                        AgentInstance getter = consumers.iterator().next();
+                        Store supplierStore = parent.stores.get(supplier);
+                        Store getterStore = parent.stores.get(getter);
+                        SupplyProcess supply = (SupplyProcess) inboundTransition.getProducerProcess();
+                        ProcessTransition getTransition = inboundTransition.findTransitionForAgent(getter);
+                        Store supplyMessage = makeMessageStore(supplierStore, supply, sys);
+                        Store getMessage = makeMessageStore(getterStore,
+                            (BasicProcessWithMessage) getTransition.getLabel(), sys);
+                        Expression<recipe.lang.types.Boolean> observed =
+                            recipe.analysis.ToNuXmv.specialiseObservationToSupplyGetTransition(
+                                descriptor.getObservation(),
+                                messageValues(supplyMessage),
+                                messageValues(getMessage),
+                                supplier.getLabel(),
+                                getter.getLabel(),
+                                sys.getMessageStructure().keySet());
+                        boolean actual = Condition.getTrue().equals(observed.valueIn(supplierStore));
+                        if (actual != expectedObservation) return false;
+                        continue;
+                    } catch (Exception e) {
+                        handleEvaluationException(e);
+                        return false;
+                    }
+                }
+                if (!(inboundTransition.getProducerProcess() instanceof SendProcess)) {
                     if (expectedObservation) return false;
                     continue;
                 }
@@ -367,6 +403,21 @@ public class Step {
             handleEvaluationException(e);
         }
         return null;
+    }
+
+    private Map<String, Expression<?>> messageValues(Store messageStore) {
+        Map<String, Expression<?>> values = new HashMap<>();
+        if (messageStore == null) return values;
+        for (Map.Entry<String, Type> entry : sys.getMessageStructure().entrySet()) {
+            try {
+                TypedVariable<Type> variable = new TypedVariable<>(entry.getValue(), entry.getKey());
+                TypedValue<?> value = messageStore.getValue(variable);
+                if (value != null) values.put(entry.getKey(), value);
+            } catch (Exception ignored) {
+                // Field absent from this payload.
+            }
+        }
+        return values;
     }
 
     private static boolean actionEnabled(BasicProcess action, Store store) {

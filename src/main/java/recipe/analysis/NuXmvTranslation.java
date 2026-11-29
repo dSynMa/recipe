@@ -672,7 +672,21 @@ final class NuXmvTranslation {
         supplyTriggeredIf.add(supply.supplierStateIsCurrentState);
         List<Expr> supplyEffects = new ArrayList<>();
         supplyEffects.add(labelEffects(sendingAgentName, supplyProcess));
-        supplyEffects.add(atom("no-observations"));
+        if (observations.isEmpty()) {
+            supplyEffects.add(atom("no-observations"));
+        } else {
+            for (Map.Entry<String, Observation> entry : observations.entrySet()) {
+                Expression<Boolean> observationCondition =
+                    ToNuXmv.specialiseObservationToSupplyGetTransition(
+                        entry.getValue().getObservation(),
+                        relabelledMessage,
+                        relabelledGetMessage,
+                        sendingAgentName,
+                        getterName,
+                        system.getMessageStructure().keySet());
+                supplyEffects.add(eq(next(atom(entry.getKey())), source(observationCondition)));
+            }
+        }
         supplyEffects.add(eq(next(state(sendingAgentName)), atom(supply.destination.toString())));
         List<Expr> getTriggeredIf = new ArrayList<>();
         getTriggeredIf.add(getterStateIsCurrentState);
