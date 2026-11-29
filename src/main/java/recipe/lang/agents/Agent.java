@@ -319,7 +319,9 @@ public class Agent {
                 relabel.put(new TypedVariable<Type>(t, varName), expr);
             }
         }
-        Expression init = Deserialization.deserializeExpr(jAgent.getJSONObject("init"), context);
+        Expression init = jAgent.has("init")
+            ? Deserialization.deserializeExpr(jAgent.getJSONObject("init"), context)
+            : Condition.getTrue();
         Expression recvGuard = Condition.getTrue();
         if (jAgent.has("recvguard")) {
             recvGuard = Deserialization.deserializeExpr(jAgent.getJSONObject("recvguard"), context);

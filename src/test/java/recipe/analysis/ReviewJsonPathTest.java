@@ -269,13 +269,14 @@ public class ReviewJsonPathTest {
     }
 
     @Test
-    public void missingAgentInitializerIsReportedClearly() throws Exception {
+    public void missingAgentInitializerDefaultsToTrue() throws Exception {
         JSONObject model = twoway();
         model.getJSONArray("agents").getJSONObject(0).remove("init");
 
-        Exception failure = assertThrows(Exception.class, () -> System.deserialize(model));
-        assertTrue(String.valueOf(failure.getMessage()), failure.getMessage().contains("init"));
-        assertFalse(String.valueOf(failure.getMessage()), failure.getMessage().contains("JSONObject"));
+        System system = deserialize(model);
+        assertEquals(recipe.lang.expressions.predicate.Condition.getTrue().toString(),
+            system.getAgentInstances().get(0).getAgent().getInit().toString());
+        TranslationTestModels.assertValid(transform(system));
     }
 
     @Test
