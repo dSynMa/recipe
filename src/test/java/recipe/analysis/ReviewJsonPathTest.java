@@ -48,9 +48,25 @@ public class ReviewJsonPathTest {
         return model.put("specs", new JSONArray().put(spec));
     }
 
+    private static System deserialize(JSONObject model) {
+        try {
+            return System.deserialize(model);
+        } catch (Exception failure) {
+            throw new AssertionError("Deserialization unexpectedly failed: " + failure.getMessage(), failure);
+        }
+    }
+
+    private static String transform(System system) {
+        try {
+            return ToNuXmv.transform(system);
+        } catch (Exception failure) {
+            throw new AssertionError("Translation unexpectedly failed: " + failure.getMessage(), failure);
+        }
+    }
+
     @Test
     public void quantifiersAreAppliedOutsideIn() throws Exception {
-        System system = System.deserialize(
+        System system = deserialize(
             resource("/recipe/analysis/review/quantifier-order.json"));
         assertTrue("forall should wrap exists",
             system.getSpecs().get(1) instanceof BigAnd);
@@ -58,7 +74,7 @@ public class ReviewJsonPathTest {
 
     @Test
     public void untilIsDeserialized() throws Exception {
-        System system = System.deserialize(
+        System system = deserialize(
             resource("/recipe/analysis/review/until.json"));
         assertEquals(2, system.getSpecs().size());
     }
@@ -69,7 +85,7 @@ public class ReviewJsonPathTest {
             .put("$type", "UMinus")
             .put("operator", "-")
             .put("expr", number(1));
-        System.deserialize(modelWithSpec(twoway(), spec(uminus)));
+        deserialize(modelWithSpec(twoway(), spec(uminus)));
     }
 
     @Test
@@ -84,7 +100,7 @@ public class ReviewJsonPathTest {
             .put("quants", new JSONArray().put(quantifier))
             .put("expr", bool("true"));
 
-        System.deserialize(modelWithSpec(twoway(), quantified));
+        deserialize(modelWithSpec(twoway(), quantified));
     }
 
     @Test
@@ -122,7 +138,7 @@ public class ReviewJsonPathTest {
             .put("obs", observation)
             .put("expr", bool("true"));
 
-        System.deserialize(modelWithSpec(model, spec(diamond)));
+        deserialize(modelWithSpec(model, spec(diamond)));
     }
 
     @Test
@@ -136,7 +152,7 @@ public class ReviewJsonPathTest {
             .put("obs", observation)
             .put("expr", bool("true"));
 
-        String output = ToNuXmv.transform(System.deserialize(modelWithSpec(twoway(), spec(diamond))));
+        String output = transform(deserialize(modelWithSpec(twoway(), spec(diamond))));
         assertTrue(output, output.contains("<chan = *>"));
     }
 
@@ -151,13 +167,13 @@ public class ReviewJsonPathTest {
             .put("obs", observation)
             .put("expr", bool("true"));
 
-        String output = ToNuXmv.transform(System.deserialize(modelWithSpec(twoway(), spec(diamond))));
+        String output = transform(deserialize(modelWithSpec(twoway(), spec(diamond))));
         assertTrue(output, output.contains("!= *"));
     }
 
     @Test
     public void unparsedSpecsArePopulatedForJsonModels() throws Exception {
-        System system = System.deserialize(twoway());
+        System system = deserialize(twoway());
         assertNotNull(system.getUnparsedSpecs());
         assertEquals(1, system.getUnparsedSpecs().size());
     }
@@ -180,7 +196,7 @@ public class ReviewJsonPathTest {
                 .put("params", new JSONArray())
                 .put("body", bool("true"))));
 
-        System.deserialize(model);
+        deserialize(model);
     }
 
     @Test
@@ -199,7 +215,7 @@ public class ReviewJsonPathTest {
             .put("left", left)
             .put("right", right);
 
-        System.deserialize(modelWithSpec(twoway(), spec(comparison)));
+        deserialize(modelWithSpec(twoway(), spec(comparison)));
     }
 
     @Test
@@ -250,7 +266,7 @@ public class ReviewJsonPathTest {
 
     @Test
     public void jsonGetMyselfIsRejectedLikeGetSelf() throws Exception {
-        System system = System.deserialize(
+        System system = deserialize(
             resource("/recipe/analysis/review/get-myself.json"));
         Exception failure = assertThrows(Exception.class, () -> ToNuXmv.transform(system));
         assertEquals("GET@SELF is not allowed.", failure.getMessage());
@@ -258,9 +274,9 @@ public class ReviewJsonPathTest {
 
     @Test
     public void p2pObservationFiresWhenASupplyGetPairRuns() throws Exception {
-        System system = System.deserialize(
+        System system = deserialize(
             resource("/recipe/analysis/review/twoway-p2p.json"));
-        String output = ToNuXmv.transform(system);
+        String output = transform(system);
         TranslationTestModels.assertCtl(output, "EX obs0", true);
     }
 
@@ -282,15 +298,15 @@ public class ReviewJsonPathTest {
             .put("$type", "Ref")
             .put("variable", new JSONObject().put("$refText", "two")));
 
-        System.deserialize(model);
+        deserialize(model);
     }
 
 
     @Test
     public void getterObservationIsEvaluatedForGetTransitions() throws Exception {
-        System system = System.deserialize(
+        System system = deserialize(
             resource("/recipe/analysis/review/twoway-getter.json"));
-        String output = ToNuXmv.transform(system);
+        String output = transform(system);
         TranslationTestModels.assertCtl(output, "EX obs0", true);
     }
 
@@ -321,7 +337,7 @@ public class ReviewJsonPathTest {
             .put("guard", new JSONObject().put("$refText", "isSet"))
             .put("args", new JSONArray().put(qualified));
 
-        System.deserialize(modelWithSpec(model, spec(call)));
+        deserialize(modelWithSpec(model, spec(call)));
     }
 
 
@@ -337,7 +353,7 @@ public class ReviewJsonPathTest {
             .put("expr", bool("true"));
         model.getJSONArray("specs").put(spec(diamond));
 
-        String output = ToNuXmv.transform(System.deserialize(model));
+        String output = transform(deserialize(model));
         TranslationTestModels.assertValid(output);
     }
 
