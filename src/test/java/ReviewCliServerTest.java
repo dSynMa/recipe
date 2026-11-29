@@ -169,6 +169,32 @@ public class ReviewCliServerTest {
         }
     }
 
+
+    @Test(timeout = 30000)
+    public void configPathHandlesPlusSignsInTheCodeSource() throws Exception {
+        Path directory = Files.createTempDirectory("rcheck+config-");
+        Path classes = Files.createDirectories(directory.resolve("classes/recipe"));
+        Path source = Path.of(Config.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+            .resolve("recipe/Config.class");
+        Files.copy(source, classes.resolve("Config.class"));
+        Path cli = directory.resolve("cli.js");
+        Files.writeString(cli, "");
+
+        try {
+            String javaCommand = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+            String classpath = directory.resolve("classes") + java.io.File.pathSeparator
+                + System.getProperty("java.class.path");
+            Process process = new ProcessBuilder(javaCommand, "-cp", classpath, "ConfigProbe")
+                .redirectErrorStream(true)
+                .start();
+            String output = output(process);
+            assertEquals(output, 0, process.waitFor());
+            assertEquals(output, cli.toAbsolutePath().toString(), output.trim());
+        } finally {
+            deleteTree(directory);
+        }
+    }
+
     @Test(timeout = 30000)
     public void rcheckInteropDeletesTemporaryFileWhenParsingFails() throws Exception {
         String previousCli = Config.rcheckPath;
