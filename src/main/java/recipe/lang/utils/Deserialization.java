@@ -262,7 +262,8 @@ public class Deserialization {
                 ctx.set(qName, qType);
             }
             LTOL result = deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx);
-            for (int i = 0; i < jQuants.length(); i++) {
+            // Quantifiers are written left-to-right; the leftmost is outermost.
+            for (int i = jQuants.length() - 1; i >= 0; i--) {
                 JSONObject jq = jQuants.getJSONObject(i);
                 switch (jq.getString("op")) {
                     case "forall":
