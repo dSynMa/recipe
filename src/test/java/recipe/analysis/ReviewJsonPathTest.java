@@ -173,8 +173,39 @@ public class ReviewJsonPathTest {
             .put("obs", observation)
             .put("expr", bool("true"));
 
-        String output = transform(deserialize(modelWithSpec(twoway(), spec(diamond))));
-        assertTrue(output, output.contains("<chan = *>"));
+        System system = deserialize(modelWithSpec(twoway(), spec(diamond)));
+        String spec = system.getSpecs().get(0).toString();
+        assertTrue(spec, spec.contains("<chan = *>"));
+    }
+
+
+    @Test
+    public void channelObservationRequiresAnOperator() throws Exception {
+        JSONObject observation = new JSONObject()
+            .put("$type", "ChannelObs")
+            .put("bcast", "*");
+        JSONObject diamond = new JSONObject()
+            .put("$type", "Diamond")
+            .put("obs", observation)
+            .put("expr", bool("true"));
+
+        assertThrows(Exception.class, () ->
+            System.deserialize(modelWithSpec(twoway(), spec(diamond))));
+    }
+
+    @Test
+    public void channelObservationRejectsTheLegacyChannelField() throws Exception {
+        JSONObject observation = new JSONObject()
+            .put("$type", "ChannelObs")
+            .put("operator", "==")
+            .put("channel", new JSONObject().put("$refText", "c"));
+        JSONObject diamond = new JSONObject()
+            .put("$type", "Diamond")
+            .put("obs", observation)
+            .put("expr", bool("true"));
+
+        assertThrows(Exception.class, () ->
+            System.deserialize(modelWithSpec(twoway(), spec(diamond))));
     }
 
     @Test
@@ -188,8 +219,9 @@ public class ReviewJsonPathTest {
             .put("obs", observation)
             .put("expr", bool("true"));
 
-        String output = transform(deserialize(modelWithSpec(twoway(), spec(diamond))));
-        assertTrue(output, output.contains("!= *"));
+        System system = deserialize(modelWithSpec(twoway(), spec(diamond)));
+        String spec = system.getSpecs().get(0).toString();
+        assertTrue(spec, spec.contains("!= *"));
     }
 
     @Test
@@ -361,6 +393,7 @@ public class ReviewJsonPathTest {
         JSONObject model = resource("/recipe/analysis/deserialization/broadcast.json");
         JSONObject observation = new JSONObject()
             .put("$type", "GetterObs")
+            .put("operator", "==")
             .put("getter", new JSONObject().put("$refText", "r"));
         JSONObject diamond = new JSONObject()
             .put("$type", "Diamond")

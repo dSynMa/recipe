@@ -114,6 +114,25 @@ public class Deserialization {
         return new TypedVariable<Type>(type, name);
     }
 
+    private static Expression<Boolean> observationEquality(JSONObject jExpr,
+                                                           Expression lhs,
+                                                           Expression rhs)
+            throws ParsingException, MismatchingTypeException {
+        String operator = jExpr.optString("operator", null);
+        if (operator == null) {
+            throw new ParsingException("Missing operator in " + jExpr.optString("$type", "observation"));
+        }
+        switch (operator) {
+            case "=":
+            case "==":
+                return new IsEqualTo(lhs, rhs);
+            case "!=":
+                return new IsNotEqualTo(lhs, rhs);
+            default:
+                throw new ParsingException("Unexpected observation operator: " + operator);
+        }
+    }
+
     public static Expression deserializeExpr(JSONObject jExpr, TypingContext context)
             throws MismatchingTypeException, ParsingException, Exception {
         Type type;
@@ -147,7 +166,7 @@ public class Deserialization {
                     String name = jExpr.getJSONObject("variable").getString("$refText");
                     return deserializeRef(name, context);
                 } else if (jExpr.has("currentChannel")) {
-                    return new TypedVariable<Type>(Enum.getEnum(Config.channelLabel), Config.channelLabel);
+                    return new TypedVariable<Type>(Enum.getEnum(Config.channelLabel), Config.chanLabel);
                 }
             case "Neg":
                 return new Not(deserializeExpr(jExpr.getJSONObject("expr"), context));
@@ -236,19 +255,27 @@ public class Deserialization {
             case "SenderObs":
                 String sender = jExpr.getJSONObject("sender").getString("$refText");
                 Expression senderExpr = deserializeRef(sender, context);
-                return new IsEqualTo<>(new TypedVariable<Type>(Config.getAgentType(), "sender"), senderExpr);
+                return observationEquality(jExpr,
+                    new TypedVariable<Type>(Config.getAgentType(), "sender"), senderExpr);
             case "GetterObs":
                 String getter = jExpr.getJSONObject("getter").getString("$refText");
                 Expression getterExpr = deserializeRef(getter, context);
-                return new IsEqualTo<>(new TypedVariable<Type>(Config.getAgentType(), "getter"), getterExpr);
+                return observationEquality(jExpr,
+                    new TypedVariable<Type>(Config.getAgentType(), "getter"), getterExpr);
             case "ChannelObs":
                 Enum chanEnum = Enum.getEnum(Config.channelLabel);
+                Expression channelLhs = new TypedVariable<Type>(chanEnum, Config.chanLabel);
                 if (jExpr.has("bcast")) {
-                    TypedValue<Type> bcast = new TypedValue<Type>(Enum.getEnum(Config.channelLabel), Config.broadcast);
-                    return new IsEqualTo<>(new TypedVariable<Type>(chanEnum, channelLabel), bcast);
+                    TypedValue<Type> bcast = new TypedValue<Type>(
+                        Enum.getEnum(Config.channelLabel), Config.broadcast);
+                    return observationEquality(jExpr, channelLhs, bcast);
                 }
-                Expression chanExpr = deserializeRef(jExpr.getString("channel"), context);
-                return new IsEqualTo<>(new TypedVariable<Type>(chanEnum, channelLabel), chanExpr);
+                if (!jExpr.has("chan")) {
+                    throw new ParsingException("ChannelObs requires 'chan' or 'bcast'");
+                }
+                String chanName = jExpr.getJSONObject("chan").getString("$refText");
+                return observationEquality(jExpr,
+                    channelLhs, deserializeRef(chanName, context));
             case "ExistsObs":
                     return new Predicate("exists", deserializeExpr(jExpr.getJSONObject("expr"), context));
             case "ForallObs":
