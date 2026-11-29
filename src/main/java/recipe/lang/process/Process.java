@@ -144,6 +144,9 @@ public abstract class Process {
             for (int i = 0; i < jUpdate.length(); i++) {
                 JSONObject jAssign = jUpdate.getJSONObject(i);
                 String lhs = jAssign.getJSONObject("left").getString("$refText");
+                if (lhs.equals(Config.myselfKeyword)) {
+                    throw new IllegalArgumentException("Cannot assign to '" + Config.myselfKeyword + "'.");
+                }
                 Expression rhs = Deserialization.deserializeExpr(jAssign.getJSONObject("right"), ctx);
                 update.put(lhs, rhs);
             }

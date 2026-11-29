@@ -14,6 +14,15 @@ public class TypingContext {
     Map<String, Type> varType;
     Map<Type, Set<String>> typeVars;
     Set<String> predicates;
+    private UsageTracker usage;
+
+    /** Tracks names referenced while parsing, independently of their type bindings. */
+    public static final class UsageTracker {
+        private final Set<String> used = new HashSet<>();
+
+        public void mark(String name) { used.add(name); }
+        public boolean uses(String name) { return used.contains(name); }
+    }
 
     public Map<String, Type> getVarType() {
         return varType;
@@ -76,6 +85,15 @@ public class TypingContext {
         typeVars = new HashMap<>();
         types = new HashSet<>();
         predicates = new HashSet<>();
+        usage = null;
+    }
+
+    public UsageTracker getUsage() { return usage; }
+
+    public void setUsage(UsageTracker usage) { this.usage = usage; }
+
+    public void markUsed(String name) {
+        if (usage != null) usage.mark(name);
     }
 
     public void remove(String name){
@@ -121,6 +139,7 @@ public class TypingContext {
             types.add(en.getValue());
             set(en.getKey(), en.getValue());
         }
+        if (usage == null) usage = context.usage;
     }
 
     public Type get(String name){
@@ -143,6 +162,7 @@ public class TypingContext {
         for(String val : vals){
             context.set(val, varType.get(val));
         }
+        context.usage = usage;
 
         return context;
     }
@@ -156,6 +176,7 @@ public class TypingContext {
                 }
             }
         }
+        context.usage = usage;
 
         return context;
     }
@@ -165,6 +186,7 @@ public class TypingContext {
 
         newContext.setAll(context1);
         newContext.setAll(context2);
+        newContext.usage = context1.usage != null ? context1.usage : context2.usage;
 
         return newContext;
     }

@@ -357,6 +357,32 @@ public class ReviewJsonPathTest {
         TranslationTestModels.assertValid(output);
     }
 
+
+    @Test
+    public void jsonCannotAssignToMyself() throws Exception {
+        JSONObject model = twoway();
+        JSONObject update = findFirst(model.getJSONArray("agents").getJSONObject(0), "UpdateAssign");
+        assertNotNull(update);
+        update.put("left", new JSONObject().put("$refText", "myself"));
+
+        assertThrows(IllegalArgumentException.class, () -> System.deserialize(model));
+    }
+
+    @Test
+    public void jsonOmitsMyselfFromTheStoreWhenUnused() throws Exception {
+        System system = System.deserialize(
+            resource("/recipe/analysis/deserialization/broadcast.json"));
+        assertFalse(system.getAgentInstances().get(0).getAgent().getStore()
+            .getAttributes().containsKey(recipe.Config.myselfKeyword));
+    }
+
+    @Test
+    public void jsonKeepsMyselfInTheStoreWhenUsed() throws Exception {
+        System system = System.deserialize(twoway());
+        assertTrue(system.getAgentInstances().get(0).getAgent().getStore()
+            .getAttributes().containsKey(recipe.Config.myselfKeyword));
+    }
+
     private static JSONObject findFirst(Object value, String type) {
         if (value instanceof JSONObject) {
             JSONObject object = (JSONObject) value;

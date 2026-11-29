@@ -1,6 +1,7 @@
 package recipe.lang.agents;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
@@ -284,11 +285,12 @@ public class Agent {
         if (parentContext != null) {
             context.setAll(parentContext);
         }
+        TypingContext.UsageTracker usage = new TypingContext.UsageTracker();
+        context.setUsage(usage);
 
-        // Every agent knows its own instance name.
+        // Every agent can read its own instance name; it only enters the store
+        // when the agent actually needs it.
         Type locationEnum = recipe.lang.types.Enum.getEnum(Config.locationLabel);
-        localVars.put(Config.myselfKeyword,
-            new TypedVariable<Type>(locationEnum, Config.myselfKeyword));
         context.set(Config.myselfKeyword, locationEnum);
 
         if (jAgent.has("locals")) {
@@ -309,18 +311,30 @@ public class Agent {
             for (int i = 0; i < jRelabels.length(); i++) {
                 JSONObject jRelabel = jRelabels.getJSONObject(i);
                 String varName = jRelabel.getJSONObject("var").getString("$refText");
+                if (varName.equals(Config.myselfKeyword)) {
+                    throw new IllegalArgumentException("Cannot assign to '" + Config.myselfKeyword + "'.");
+                }
                 Type t = context.get(varName);
                 Expression expr = Deserialization.deserializeExpr(jRelabel.getJSONObject("expr"), context);
                 relabel.put(new TypedVariable<Type>(t, varName), expr);
             }
         }
-        Store store = new Store(localVars);
         Expression init = Deserialization.deserializeExpr(jAgent.getJSONObject("init"), context);
         Expression recvGuard = Condition.getTrue();
         if (jAgent.has("recvguard")) {
             recvGuard = Deserialization.deserializeExpr(jAgent.getJSONObject("recvguard"), context);
         }
         Process repeat = Process.deserialize(jAgent.getJSONObject("repeat"), context);
+
+        boolean usesLocation = localVars.values().stream()
+                .anyMatch(variable -> locationEnum.equals(variable.getType()))
+            || (parentContext != null && parentContext.getVarType().values().stream()
+                .anyMatch(locationEnum::equals));
+        if (usage.uses(Config.myselfKeyword) || usesLocation) {
+            localVars.put(Config.myselfKeyword,
+                new TypedVariable<Type>(locationEnum, Config.myselfKeyword));
+        }
+        Store store = new Store(localVars);
 
         return Agent.ofRepeat(name, store, init, relabel, recvGuard, repeat);
     }
@@ -348,6 +362,8 @@ public class Agent {
 
         AtomicReference<String> error = new AtomicReference<>("");
         AtomicReference<TypingContext> localContext = new AtomicReference<>(new TypingContext());
+        AtomicBoolean usesLocationFlag = new AtomicBoolean(false);
+        TypingContext.UsageTracker usage = new TypingContext.UsageTracker();
 
         parser.set((StringParser.of("agent").trim().or(FailureParser.withMessage("Could not parse agent definition.")))
                     .seq(name.or(FailureParser.withMessage("Could not parse agent name.")))
@@ -369,24 +385,19 @@ public class Agent {
                                         if (locationType.equals(messageType)) usesLocation = true;
                                     }
                                 }
-                                if (usesLocation) {
-                                    for (TypedVariable variable : values) {
-                                        if (variable.getName().equals(Config.myselfKeyword)) {
-                                            throw new IllegalArgumentException("Local variable '" + Config.myselfKeyword
-                                                + "' is reserved for an agent's own location.");
-                                        }
+                                usesLocationFlag.set(usesLocation);
+                                for (TypedVariable variable : values) {
+                                    if (variable.getName().equals(Config.myselfKeyword)) {
+                                        throw new IllegalArgumentException("Local variable '" + Config.myselfKeyword
+                                            + "' is reserved for an agent's own location.");
                                     }
                                 }
                                 localContext.get().clear();
                                 localContext.get().setAll(new TypingContext(values));
+                                localContext.get().setUsage(usage);
                                 Map<String, TypedVariable> vars = new HashMap();
                                 for(TypedVariable var : values){
                                     vars.put(var.getName(), new TypedVariable(var.getType(), var.getName()));
-                                }
-                                if (usesLocation) {
-                                    localContext.get().set(Config.myselfKeyword, locationType);
-                                    vars.put(Config.myselfKeyword,
-                                        new TypedVariable(locationType, Config.myselfKeyword));
                                 }
                                 return vars;
                             }))
@@ -424,6 +435,11 @@ public class Agent {
                     Map<String, TypedVariable> localVars = (Map<String, TypedVariable>) values.get(2);
                     Store store = null;
                     try {
+                        if (usage.uses(Config.myselfKeyword) || usesLocationFlag.get()) {
+                            Type locationType = recipe.lang.types.Enum.getEnum(Config.locationLabel);
+                            localVars.put(Config.myselfKeyword,
+                                new TypedVariable(locationType, Config.myselfKeyword));
+                        }
                         store = new Store(localVars);
                         Expression<Boolean> init = null;
                         init = (Expression<Boolean>) values.get(3);

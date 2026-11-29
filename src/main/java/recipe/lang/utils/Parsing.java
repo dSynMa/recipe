@@ -106,10 +106,25 @@ public class Parsing {
     }
 
     public static org.petitparser.parser.Parser expressionParser(TypingContext context) throws Exception {
-        return Condition.parser(context)
+        org.petitparser.parser.Parser parser = Condition.parser(context)
                 .or(ArithmeticExpression.parser(context))
-                .or(context.variableParser())
-                .or(Enum.generalValueParser());
+                .or(context.variableParser());
+        if (Enum.exists(Config.locationLabel)) {
+            parser = parser.or(myselfParser(context));
+        }
+        return parser.or(Enum.generalValueParser());
+    }
+
+    /** The {@code myself} keyword as a location-typed expression. */
+    public static org.petitparser.parser.Parser myselfParser(TypingContext context) throws Exception {
+        Type locationType = Enum.getEnum(Config.locationLabel);
+        return StringParser.of(Config.myselfKeyword)
+                .seq(CharacterParser.word().not())
+                .flatten()
+                .map((String ignored) -> {
+                    context.markUsed(Config.myselfKeyword);
+                    return new TypedVariable<Type>(locationType, Config.myselfKeyword);
+                });
     }
 
     private static Parser assignmentValueParser(TypingContext expressionContext,
@@ -153,7 +168,8 @@ public class Parsing {
                                 // Guard macros may contain free variables beyond their arguments.
                                 value.relabel(reference -> {
                                     TypedVariable variable = (TypedVariable) reference;
-                                    if (expressionContext.get(variable.getName()) == null) {
+                                    if (!variable.getName().equals(Config.myselfKeyword)
+                                            && expressionContext.get(variable.getName()) == null) {
                                         throw new IllegalArgumentException("Variable " + variable.getName()
                                             + " is not available in assignment to " + target.getName());
                                     }

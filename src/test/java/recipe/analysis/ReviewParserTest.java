@@ -25,6 +25,23 @@ public class ReviewParserTest {
         return recipe.lang.System.parser().end().parse(script);
     }
 
+    private static void assertRejected(String script) throws Exception {
+        try {
+            Result result = parse(script);
+            assertFalse(result.toString(), result.isSuccess());
+        } catch (Exception expected) {
+            // The parser rejected the input.
+        }
+    }
+
+    private static String rootSource(String name) throws Exception {
+        try (java.io.InputStream input = ReviewParserTest.class.getResourceAsStream(
+                "/recipe/analysis/" + name + ".rcp")) {
+            assertNotNull(name, input);
+            return new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
     @Test
     public void javaParserAllowsForwardInstanceReferencesInInitializers() throws Exception {
         String script = String.join("\n",
@@ -51,10 +68,10 @@ public class ReviewParserTest {
 
     @Test
     public void javaParserReservesMyselfEvenWithoutLocationType() throws Exception {
-        String script = source("send-receive")
+        String script = rootSource("send-receive")
             .replace("local: sent: boolean", "local: sent: boolean, myself: boolean");
 
-        assertFalse(parse(script).isSuccess());
+        assertRejected(script);
     }
 
     @Test
@@ -79,13 +96,13 @@ public class ReviewParserTest {
         String base = script.replace(", myself := myself", "");
 
         assertTrue(parse(base).toString(), parse(base).isSuccess());
-        assertFalse(parse(script).toString(), parse(script).isSuccess());
+        assertRejected(script);
     }
 
 
     @Test
     public void getPayloadReferencingACommunicationVariableIsNotSilentlyIgnored() throws Exception {
-        String script = source("supply-get")
+        String script = rootSource("supply-get")
             .replace("GET@TRUE [received := value]",
                 "GET@TRUE(value := @ready) [received := value]");
         recipe.lang.System system = parse(script).get();
