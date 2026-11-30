@@ -97,6 +97,11 @@ public class CLIApp
             System.exit(1);
         }
 
+        if (cmd.hasOption("i") && cmd.hasOption("j")) {
+            System.err.println("Options -i and -j are mutually exclusive.");
+            System.exit(1);
+        }
+
         if (cmd.hasOption("api")) {
             int numThreads = Runtime.getRuntime().availableProcessors();
             if (cmd.hasOption("t")) {
