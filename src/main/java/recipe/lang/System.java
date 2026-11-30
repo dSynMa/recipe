@@ -218,11 +218,17 @@ public class System{
         Map<String, Type> guardDefinitions = new HashMap<>();
         if (obj.has("guards")) {
             JSONArray jGuards = obj.getJSONArray("guards");
+            List<Guard> guards = new ArrayList<>(jGuards.length());
             for (int i = 0; i < jGuards.length(); i++) {
-                GuardDefinition gd = GuardDefinition.deserialize(jGuards.getJSONObject(i), ctx);
+                Guard guard = GuardDefinition.deserializeSignature(jGuards.getJSONObject(i));
+                guards.add(guard);
+                guardDefinitions.put(guard.name(), guard);
+                ctx.set(guard.name(), guard);
+            }
+            for (int i = 0; i < jGuards.length(); i++) {
+                GuardDefinition gd = GuardDefinition.deserializeBody(
+                    jGuards.getJSONObject(i), guards.get(i), ctx);
                 Guard.setDefinition(gd.getName(), gd);
-                guardDefinitions.put(gd.getName(), gd.getType());
-                ctx.set(gd.getName(), gd.getType());
             }
         }
 

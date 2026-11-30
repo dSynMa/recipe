@@ -29,7 +29,7 @@ public class GuardDefinition extends Definition<Expression<Boolean>> {
         this.type = guardType;
     }
 
-    public static GuardDefinition deserialize(JSONObject jGuard, TypingContext parentContext) throws ParsingException, Exception {
+    public static Guard deserializeSignature(JSONObject jGuard) throws ParsingException, Exception {
         Deserialization.checkType(jGuard, "Guard");
         String name = jGuard.getString("name");
         TypedVariable[] params;
@@ -44,16 +44,25 @@ public class GuardDefinition extends Definition<Expression<Boolean>> {
         } else {
             params = new TypedVariable[0];
         }
-        Guard guard = new Guard(name, params);
+        return new Guard(name, params);
+    }
+
+    public static GuardDefinition deserializeBody(JSONObject jGuard, Guard guard,
+                                                  TypingContext parentContext) throws Exception {
         TypingContext ctx = new TypingContext();
         if (parentContext != null) {
             ctx.setAll(parentContext);
         }
-        for (TypedVariable tv : params) {
+        for (TypedVariable tv : guard.getParameters()) {
             ctx.set(tv.getName(), tv.getType());
         }
         Expression body = Deserialization.deserializeExpr(jGuard.getJSONObject("body"), ctx);
         return new GuardDefinition(guard, body);
+    }
+
+    public static GuardDefinition deserialize(JSONObject jGuard, TypingContext parentContext) throws ParsingException, Exception {
+        Guard guard = deserializeSignature(jGuard);
+        return deserializeBody(jGuard, guard, parentContext);
     }
 
     public static org.petitparser.parser.Parser parser(TypingContext context){
