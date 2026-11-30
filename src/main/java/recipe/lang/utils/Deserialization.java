@@ -38,6 +38,7 @@ import recipe.lang.ltol.Necessary;
 import recipe.lang.ltol.Next;
 import recipe.lang.ltol.Observation;
 import recipe.lang.ltol.Possibly;
+import recipe.lang.agents.Agent;
 import recipe.lang.types.Boolean;
 import recipe.lang.types.BoundedInteger;
 import recipe.lang.types.Enum;
@@ -193,9 +194,17 @@ public class Deserialization {
             case "QualifiedRef":
                 String instance = jExpr.getJSONObject("instance").getString("$refText");
                 String variable = jExpr.getJSONObject("variable").getString("$refText");
-                // !!! CAUTION
-                // We cannot resolve the type of a qualified reference _here_.
-                // We will do that during quantifier elimination!
+                Type instanceType = context.get(instance);
+                if (instanceType instanceof Enum) {
+                    Agent instanceAgent = Config.getAgent(((Enum) instanceType).name());
+                    if (instanceAgent != null) {
+                        TypedVariable local = instanceAgent.getStore().getAttributes().get(variable);
+                        if (local != null) {
+                            return new TypedVariable<Type>(local.getType(), instance + '-' + variable);
+                        }
+                    }
+                }
+                // Quantifier-bound instances are resolved during expansion.
                 return new TypedVariable(null, instance + '-' + variable);
             case "BinExpr":
             case "CompoundExpr":
