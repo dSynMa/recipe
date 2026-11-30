@@ -160,6 +160,13 @@ public class Step {
                         Store supplyMessage = makeMessageStore(supplierStore, supply, sys);
                         Store getMessage = makeMessageStore(getterStore,
                             (BasicProcessWithMessage) getTransition.getLabel(), sys);
+                        GetProcess get = (GetProcess) getTransition.getLabel();
+                        Expression<recipe.lang.types.Boolean> getterPredicate = Condition.getTrue();
+                        if (get.getLocation() instanceof PredicateLocation) {
+                            getterPredicate = ((PredicateLocation) get.getLocation()).getExpression()
+                                .relabel(v -> Config.isCvRef(sys, v.getName()) ? v : getterStore.getValue(v))
+                                .simplify();
+                        }
                         Expression<recipe.lang.types.Boolean> observed =
                             recipe.analysis.ToNuXmv.specialiseObservationToSupplyGetTransition(
                                 descriptor.getObservation(),
@@ -167,8 +174,10 @@ public class Step {
                                 messageValues(getMessage),
                                 supplier.getLabel(),
                                 getter.getLabel(),
-                                sys.getMessageStructure().keySet());
-                        boolean actual = Condition.getTrue().equals(observed.valueIn(supplierStore));
+                                sys.getMessageStructure().keySet(),
+                                Config.commVariableReferences(sys.getCommunicationVariables()),
+                                getterPredicate);
+                        boolean actual = Condition.getTrue().equals(observed.valueIn(getterStore));
                         if (actual != expectedObservation) return false;
                         continue;
                     } catch (Exception e) {

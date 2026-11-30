@@ -672,6 +672,14 @@ final class NuXmvTranslation {
         supplyTriggeredIf.add(supply.supplierStateIsCurrentState);
         List<Expr> supplyEffects = new ArrayList<>();
         supplyEffects.add(labelEffects(sendingAgentName, supplyProcess));
+        Expression<Boolean> getterPredicate = Condition.getTrue();
+        if (getterLocation instanceof PredicateLocation) {
+            getterPredicate = ((PredicateLocation) getterLocation).getExpression()
+                .relabel(v -> isCvRef(system, v.getName())
+                    ? v
+                    : v.sameTypeWithName(getterName + "-" + v))
+                .simplify();
+        }
         if (observations.isEmpty()) {
             supplyEffects.add(atom("no-observations"));
         } else {
@@ -683,7 +691,9 @@ final class NuXmvTranslation {
                         relabelledGetMessage,
                         sendingAgentName,
                         getterName,
-                        system.getMessageStructure().keySet());
+                        system.getMessageStructure().keySet(),
+                        commVariableReferences(system.getCommunicationVariables()),
+                        getterPredicate);
                 supplyEffects.add(eq(next(atom(entry.getKey())), source(observationCondition)));
             }
         }

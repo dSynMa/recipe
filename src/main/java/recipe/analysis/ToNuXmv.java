@@ -20,7 +20,6 @@ import recipe.lang.expressions.TypedVariable;
 import recipe.lang.expressions.predicate.And;
 import recipe.lang.expressions.predicate.Condition;
 import recipe.lang.expressions.predicate.Implies;
-import recipe.lang.expressions.predicate.GuardReference;
 import recipe.lang.expressions.predicate.IsEqualTo;
 import recipe.lang.expressions.predicate.IsNotEqualTo;
 import recipe.lang.expressions.predicate.Not;
@@ -59,8 +58,11 @@ public class ToNuXmv {
         if (missingField.get()) return Condition.getFalse();
         // Sends and broadcasts have no getter.
         if (usesGetter.get()) return Condition.getFalse();
-        //handle message and sender variables
-        Expression<Boolean> observation = obs.relabel((v) -> message.containsKey(v.getName()) ? message.get(v.getName()) : v)
+        // Sends and broadcasts are not point-to-point interactions.
+        Expression<Boolean> observation = obs.relabel(v -> v.getName().equals(Config.p2pLabel)
+                ? Condition.getFalse() : v)
+                                                //handle message and sender variables
+                                                .relabel((v) -> message.containsKey(v.getName()) ? message.get(v.getName()) : v)
                                                 .relabel((v) -> v.getName().equals("sender") ? sender : v)
                                                 .relabel((v) -> v.getName().equals(Config.channelLabel) ? channel : v);
         observation = observation.simplify();
@@ -77,14 +79,20 @@ public class ToNuXmv {
             Map<String, ? extends Expression<?>> getMessage,
             String supplierName,
             String getterName,
-            Set<String> messageFields) throws Exception {
+            Set<String> messageFields,
+            Map<String, Type> cvs,
+            Expression<Boolean> getterPredicate) throws Exception {
+        // Point-to-point payloads carry both directions. The sets are assumed
+        // disjoint for now.
+        Map<String, Expression<?>> message = new HashMap<>();
+        message.putAll(supplyMessage);
+        message.putAll(getMessage);
+
         AtomicReference<java.lang.Boolean> missingField = new AtomicReference<>(false);
         AtomicReference<java.lang.Boolean> usesChannel = new AtomicReference<>(false);
         obs.relabel(v -> {
             String name = v.getName();
-            if (messageFields.contains(name)
-                    && !supplyMessage.containsKey(name)
-                    && !getMessage.containsKey(name)) {
+            if (messageFields.contains(name) && !message.containsKey(name)) {
                 missingField.set(true);
             }
             if (name.equals(Config.chanLabel) || name.equals(Config.channelLabel)) {
@@ -102,46 +110,10 @@ public class ToNuXmv {
             if (name.equals(Config.p2pLabel)) return Condition.getTrue();
             if (name.equals("getter")) return getterValue;
             if (name.equals("sender")) return supplierValue;
-            Expression<?> messageValue = supplyMessage.get(name);
-            if (messageValue == null) messageValue = getMessage.get(name);
+            Expression<?> messageValue = message.get(name);
             return messageValue != null ? messageValue : v;
         });
-        if (hasUnsupportedObservation(observation)) return Condition.getFalse();
-        return observation.simplify();
-    }
-
-    /** Supply/get cannot evaluate quantified or guard-based observations. */
-    private static boolean hasUnsupportedObservation(Expression<?> expression) {
-        if (expression instanceof Predicate || expression instanceof GuardReference) return true;
-        if (expression instanceof And) {
-            And and = (And) expression;
-            return hasUnsupportedObservation(and.getLhs())
-                || hasUnsupportedObservation(and.getRhs());
-        }
-        if (expression instanceof Or) {
-            Or or = (Or) expression;
-            return hasUnsupportedObservation(or.getLhs())
-                || hasUnsupportedObservation(or.getRhs());
-        }
-        if (expression instanceof Not) {
-            return hasUnsupportedObservation(((Not) expression).getArgument());
-        }
-        if (expression instanceof Implies) {
-            Implies implies = (Implies) expression;
-            return hasUnsupportedObservation(implies.getLhs())
-                || hasUnsupportedObservation(implies.getRhs());
-        }
-        if (expression instanceof IsEqualTo) {
-            IsEqualTo equality = (IsEqualTo) expression;
-            return hasUnsupportedObservation(equality.getLhs())
-                || hasUnsupportedObservation(equality.getRhs());
-        }
-        if (expression instanceof IsNotEqualTo) {
-            IsNotEqualTo inequality = (IsNotEqualTo) expression;
-            return hasUnsupportedObservation(inequality.getLhs())
-                || hasUnsupportedObservation(inequality.getRhs());
-        }
-        return false;
+        return handleCVsInObservation(cvs, observation, getterPredicate).simplify();
     }
 
     public static Set<Expression<Boolean>> specialiseOnAllPossibleValues(String cv,

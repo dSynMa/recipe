@@ -431,6 +431,41 @@ public class ReviewJsonPathTest {
             .getAttributes().containsKey(recipe.Config.myselfKeyword));
     }
 
+
+    @Test
+    public void p2pIsFalseForBroadcast() throws Exception {
+        JSONObject observation = new JSONObject()
+            .put("$type", "LiteralObs")
+            .put("value", "p2p");
+        JSONObject diamond = new JSONObject()
+            .put("$type", "Diamond")
+            .put("obs", observation)
+            .put("expr", bool("true"));
+        JSONObject model = resource("/recipe/analysis/deserialization/broadcast.json");
+
+        String output = transform(deserialize(modelWithSpec(model, spec(diamond))));
+        TranslationTestModels.assertValid(output);
+        TranslationTestModels.assertCtl(output, "AG !obs0", true);
+    }
+
+    @Test
+    public void negatedP2pIsTrueForBroadcast() throws Exception {
+        JSONObject observation = new JSONObject()
+            .put("$type", "Neg")
+            .put("expr", new JSONObject()
+                .put("$type", "LiteralObs")
+                .put("value", "p2p"));
+        JSONObject diamond = new JSONObject()
+            .put("$type", "Diamond")
+            .put("obs", observation)
+            .put("expr", bool("true"));
+        JSONObject model = resource("/recipe/analysis/deserialization/broadcast.json");
+
+        String output = transform(deserialize(modelWithSpec(model, spec(diamond))));
+        TranslationTestModels.assertValid(output);
+        TranslationTestModels.assertCtl(output, "EX obs0", true);
+    }
+
     private static JSONObject findFirst(Object value, String type) {
         if (value instanceof JSONObject) {
             JSONObject object = (JSONObject) value;
