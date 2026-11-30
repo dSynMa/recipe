@@ -44,7 +44,7 @@ public class AgentInstance {
     private Agent agent;
 
     public AgentInstance(String label, Expression<Boolean> init, Agent agent) {
-        this.label = label;
+        this.label = Parsing.constantName(label);
         this.init = init;
         this.agent = agent;
     }
