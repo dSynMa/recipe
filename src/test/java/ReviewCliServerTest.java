@@ -73,6 +73,7 @@ public class ReviewCliServerTest {
             int exit = process.waitFor();
             assertEquals(output, 0, exit);
             assertFalse(output, output.contains("Prefix string too short"));
+            assertTrue(output, output.contains("rcheck-a"));
         } finally {
             deleteTree(directory);
         }

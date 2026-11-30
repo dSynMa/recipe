@@ -161,10 +161,11 @@ public class CLIApp
                 System.exit(1);
             }
 
+            String tempPrefix = "rcheck-" + name;
             if (cmd.hasOption("smv")) {
                 Path smvPath;
                 if (cmd.hasOption("tmp")) {
-                    smvPath = Files.createTempFile(tempDirectory(), name, ".smv");
+                    smvPath = Files.createTempFile(tempDirectory(), tempPrefix, ".smv");
                     System.err.println(smvPath);
                 } else {
                     smvPath = Path.of(name + ".smv");
@@ -174,7 +175,7 @@ public class CLIApp
             if (cmd.hasOption("dot")) {
                 Path directory;
                 if (cmd.hasOption("tmp")) {
-                    directory = Files.createTempDirectory(tempDirectory(), name);
+                    directory = Files.createTempDirectory(tempDirectory(), tempPrefix);
                 } else if (!Files.exists(Path.of(name))) {
                     directory = Files.createDirectory(Path.of(name));
                 } else {
