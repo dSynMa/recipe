@@ -30,7 +30,16 @@ public class GuardReference extends Condition {
     public static boolean resolve = false;
 
     public GuardReference(Guard guardType, Expression[] parametersValues) throws MismatchingTypeException {
-        this(guardType, parametersValues, Guard.getDefinition(guardType.name()));
+        this(guardType, parametersValues, null);
+    }
+
+    private GuardDefinition resolvedDefinition() {
+        GuardDefinition resolved = definition != null
+            ? definition : Guard.getDefinition(guardType.name());
+        if (resolved == null) {
+            throw new IllegalStateException("Guard '" + guardType.name() + "' has no definition");
+        }
+        return resolved;
     }
 
     private GuardReference(Guard guardType, Expression[] parametersValues, GuardDefinition definition)
@@ -76,7 +85,7 @@ public class GuardReference extends Condition {
     @Override
     public TypedValue<Boolean> valueIn(Store store) throws AttributeNotInStoreException, AttributeTypeException, MismatchingTypeException {
 
-        GuardDefinition guardDef = definition;
+        GuardDefinition guardDef = resolvedDefinition();
         Map<TypedVariable, TypedValue> paramsMap = new HashMap<TypedVariable, TypedValue>();
 
         // Evaluate parameters and bind values to their identifiers
@@ -193,7 +202,7 @@ public class GuardReference extends Condition {
                         // Store keys include types: compatible free variables must use the caller's
                         // declared type, while formal parameters retain their argument bindings.
                         List<TypedVariable> formalParameters = Arrays.asList(params);
-                        Expression<Boolean> boundTemplate = reference.definition.getTemplate().relabel(variable ->
+                        Expression<Boolean> boundTemplate = reference.resolvedDefinition().getTemplate().relabel(variable ->
                             formalParameters.contains(variable) ? variable
                                 : new TypedVariable(context.get(variable.getName()), variable.getName()));
                         return new GuardReference(guardType, reference.parametersValues,
@@ -209,7 +218,7 @@ public class GuardReference extends Condition {
     }
 
     public Expression<Boolean> unpack() throws RelabellingTypeException, MismatchingTypeException {
-        GuardDefinition guardDefinition = definition;
+        GuardDefinition guardDefinition = resolvedDefinition();
         Expression<Boolean> template = guardDefinition.getTemplate();
         List params = List.of(guardDefinition.getType().getParameters());
         return template.relabel((x) -> {

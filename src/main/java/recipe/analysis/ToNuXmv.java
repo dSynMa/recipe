@@ -48,18 +48,72 @@ public class ToNuXmv {
                                                                             Expression<?> channel,
                                                                             Set<String> messageFields) throws Exception {
         AtomicReference<java.lang.Boolean> missingField = new AtomicReference<>(false);
+        AtomicReference<java.lang.Boolean> usesGetter = new AtomicReference<>(false);
         obs.relabel(v -> {
             if (messageFields.contains(v.getName()) && !message.containsKey(v.getName())) missingField.set(true);
+            if (v.getName().equals("getter")) usesGetter.set(true);
             return v;
         });
         // Match interpreter evaluation: an observation requiring absent data is not satisfied.
         if (missingField.get()) return Condition.getFalse();
-        //handle message and sender variables
-        Expression<Boolean> observation = obs.relabel((v) -> message.containsKey(v.getName()) ? message.get(v.getName()) : v)
+        // Sends and broadcasts have no getter.
+        if (usesGetter.get()) return Condition.getFalse();
+        // Sends and broadcasts are not point-to-point interactions.
+        Expression<Boolean> observation = obs.relabel(v -> v.getName().equals(Config.p2pLabel)
+                ? Condition.getFalse() : v)
+                                                //handle message and sender variables
+                                                .relabel((v) -> message.containsKey(v.getName()) ? message.get(v.getName()) : v)
                                                 .relabel((v) -> v.getName().equals("sender") ? sender : v)
                                                 .relabel((v) -> v.getName().equals(Config.channelLabel) ? channel : v);
         observation = observation.simplify();
         return handleCVsInObservation(cvs, observation, sendGuard).simplify();
+    }
+
+    /**
+     * Evaluate an observation for a supply/get interaction. Supply/get has no
+     * channel; observations that require one are treated as unsatisfied.
+     */
+    public static Expression<Boolean> specialiseObservationToSupplyGetTransition(
+            Expression<Boolean> obs,
+            Map<String, ? extends Expression<?>> supplyMessage,
+            Map<String, ? extends Expression<?>> getMessage,
+            String supplierName,
+            String getterName,
+            Set<String> messageFields,
+            Map<String, Type> cvs,
+            Expression<Boolean> getterPredicate) throws Exception {
+        // Point-to-point payloads carry both directions. The sets are assumed
+        // disjoint for now.
+        Map<String, Expression<?>> message = new HashMap<>();
+        message.putAll(supplyMessage);
+        message.putAll(getMessage);
+
+        AtomicReference<java.lang.Boolean> missingField = new AtomicReference<>(false);
+        AtomicReference<java.lang.Boolean> usesChannel = new AtomicReference<>(false);
+        obs.relabel(v -> {
+            String name = v.getName();
+            if (messageFields.contains(name) && !message.containsKey(name)) {
+                missingField.set(true);
+            }
+            if (name.equals(Config.chanLabel) || name.equals(Config.channelLabel)) {
+                usesChannel.set(true);
+            }
+            return v;
+        });
+        if (missingField.get() || usesChannel.get()) return Condition.getFalse();
+
+        Type agentType = Config.getAgentType();
+        TypedValue<?> getterValue = new TypedValue<>(agentType, getterName);
+        TypedValue<?> supplierValue = new TypedValue<>(agentType, supplierName);
+        Expression<Boolean> observation = obs.relabel(v -> {
+            String name = v.getName();
+            if (name.equals(Config.p2pLabel)) return Condition.getTrue();
+            if (name.equals("getter")) return getterValue;
+            if (name.equals("sender")) return supplierValue;
+            Expression<?> messageValue = message.get(name);
+            return messageValue != null ? messageValue : v;
+        });
+        return handleCVsInObservation(cvs, observation, getterPredicate).simplify();
     }
 
     public static Set<Expression<Boolean>> specialiseOnAllPossibleValues(String cv,

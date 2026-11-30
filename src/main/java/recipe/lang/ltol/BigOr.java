@@ -1,6 +1,7 @@
 package recipe.lang.ltol;
 
 import recipe.lang.expressions.TypedVariable;
+import recipe.lang.expressions.predicate.Condition;
 import recipe.lang.utils.Triple;
 import recipe.lang.utils.exceptions.MismatchingTypeException;
 import recipe.lang.utils.exceptions.RelabellingTypeException;
@@ -57,6 +58,10 @@ public class BigOr extends LTOL{
 
     private static LTOL rewriteOutBigOr(List<TypedVariable> vars, LTOL ltol) throws Exception {
         Set<LTOL> possibleValues = LTOL.rewriteOutBigAndOr(vars, ltol);
+
+        if (possibleValues.isEmpty()) {
+            return new Atom(Condition.getFalse());
+        }
 
         LTOL result = null;
 

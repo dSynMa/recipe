@@ -20,7 +20,9 @@ import recipe.lang.agents.AgentInstance;
 import recipe.lang.agents.ProcessTransition;
 import recipe.lang.agents.State;
 import recipe.lang.expressions.TypedVariable;
+import recipe.lang.expressions.location.SelfLocation;
 import recipe.lang.ltol.Observation;
+import recipe.lang.process.GetProcess;
 import recipe.lang.store.ConcreteStore;
 import recipe.lang.types.Type;
 import recipe.lang.utils.Pair;
@@ -49,6 +51,13 @@ public class Interpreter {
 
     public Interpreter (recipe.lang.System s) {
         sys = s;
+        for (recipe.lang.agents.Agent agent : s.getAgents()) {
+            for (ProcessTransition get : agent.getGetTransitions()) {
+                if (((GetProcess) get.getLabel()).getLocation() instanceof SelfLocation) {
+                    throw new IllegalArgumentException("GET@SELF is not allowed.");
+                }
+            }
+        }
         sends = new HashMap<State, Set<ProcessTransition>>();
         receives = new HashMap<State, Set<ProcessTransition>>();
         gets = new HashMap<State, Set<ProcessTransition>>();
@@ -271,7 +280,7 @@ public class Interpreter {
 
     public boolean findNext(Map<String,Observation> obsMap, JSONObject nextConstraint, JSONObject currConstraint) {
         Step candidate;
-        System.out.printf("(%d) constraint: %s, transitions: %s\n", currentStep.depth, nextConstraint, currentStep.transitions.size());
+        System.err.printf("(%d) constraint: %s, transitions: %s\n", currentStep.depth, nextConstraint, currentStep.transitions.size());
         for (int i = 0; i < currentStep.transitions.size(); i++) {
             if (!currentStep.transitions.get(i).satisfies(currConstraint)) continue;
             candidate = currentStep.next(i, this);

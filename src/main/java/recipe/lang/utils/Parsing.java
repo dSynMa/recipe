@@ -47,6 +47,20 @@ public class Parsing {
         return name;
     }
 
+    public static String enumTypeName(String name) {
+        declarationName(name);
+        if (name.equals(Config.locationLabel)) {
+            throw new IllegalArgumentException("Invalid name '" + name
+                + "': '" + Config.locationLabel + "' is reserved for the built-in location type.");
+        }
+        if (name.equals(Config.channelLabel)) {
+            throw new IllegalArgumentException("Invalid name '" + name
+                + "': '" + Config.channelLabel + "' is reserved for the built-in channel type; "
+                + "use 'channels:' to declare channels.");
+        }
+        return name;
+    }
+
     /** Check names emitted as unqualified nuXmv constants, not prefixed local variables. */
     public static String constantName(String name) {
         declarationName(name);
@@ -106,10 +120,25 @@ public class Parsing {
     }
 
     public static org.petitparser.parser.Parser expressionParser(TypingContext context) throws Exception {
-        return Condition.parser(context)
+        org.petitparser.parser.Parser parser = Condition.parser(context)
                 .or(ArithmeticExpression.parser(context))
-                .or(context.variableParser())
-                .or(Enum.generalValueParser());
+                .or(context.variableParser());
+        if (Enum.exists(Config.locationLabel)) {
+            parser = parser.or(myselfParser(context));
+        }
+        return parser.or(Enum.generalValueParser());
+    }
+
+    /** The {@code myself} keyword as a location-typed expression. */
+    public static org.petitparser.parser.Parser myselfParser(TypingContext context) throws Exception {
+        Type locationType = Enum.getEnum(Config.locationLabel);
+        return StringParser.of(Config.myselfKeyword)
+                .seq(CharacterParser.word().not())
+                .flatten()
+                .map((String ignored) -> {
+                    context.markUsed(Config.myselfKeyword);
+                    return new TypedVariable<Type>(locationType, Config.myselfKeyword);
+                });
     }
 
     private static Parser assignmentValueParser(TypingContext expressionContext,
@@ -153,7 +182,8 @@ public class Parsing {
                                 // Guard macros may contain free variables beyond their arguments.
                                 value.relabel(reference -> {
                                     TypedVariable variable = (TypedVariable) reference;
-                                    if (expressionContext.get(variable.getName()) == null) {
+                                    if (!variable.getName().equals(Config.myselfKeyword)
+                                            && expressionContext.get(variable.getName()) == null) {
                                         throw new IllegalArgumentException("Variable " + variable.getName()
                                             + " is not available in assignment to " + target.getName());
                                     }
@@ -345,7 +375,7 @@ public class Parsing {
                             .seq(CharacterParser.word().plus().trim().flatten().separatedBy(CharacterParser.of(',').trim()))
                             .seq(CharacterParser.of('}').trim())
                             .map((List<Object> values) -> {
-                                String enumName = declarationName(((String) values.get(1)).trim());
+                                String enumName = enumTypeName(((String) values.get(1)).trim());
                                 List<String> enumValues = new ArrayList<>();
                                 for(Object v : (List<Object>) values.get(3)){
                                     if(v.getClass().equals(String.class)){

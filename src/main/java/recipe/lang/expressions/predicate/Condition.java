@@ -166,6 +166,9 @@ public abstract class Condition implements Expression<Boolean> {
 			TypingContext enumTypingContext = context.getSubContext(enumm);
 			Parser enummParser = enumTypingContext.variableParser().or(context.variableParser().not()
                 .seq(enumm.valueParser()).pick(1));
+			if (enumm.name().equals(Config.locationLabel)) {
+				enummParser = enummParser.or(recipe.lang.utils.Parsing.myselfParser(context));
+			}
 			Parser enummEqualityParser = IsEqualTo.parser(enummParser).or(IsNotEqualTo.parser(enummParser));
 			if(enumEquality == null){
 				enumEquality = enummEqualityParser;
