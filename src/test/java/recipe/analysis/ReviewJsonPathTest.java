@@ -503,6 +503,46 @@ public class ReviewJsonPathTest {
         assertThrows(Exception.class, () -> System.deserialize(model));
     }
 
+
+    private JSONObject withoutReceiverInstance() throws Exception {
+        JSONObject model = resource("/recipe/analysis/deserialization/broadcast.json");
+        JSONArray system = model.getJSONArray("system");
+        for (int i = system.length() - 1; i >= 0; i--) {
+            if (system.getJSONObject(i).getJSONObject("agent").getString("$refText").equals("Receiver")) {
+                system.remove(i);
+            }
+        }
+        return model;
+    }
+
+    private JSONObject quantifiedReceiverSpec(String op, boolean body) {
+        JSONObject quantifier = new JSONObject()
+            .put("$type", "LtolQuant")
+            .put("op", op)
+            .put("name", "a")
+            .put("kinds", new JSONArray().put(new JSONObject().put("$refText", "Receiver")));
+        return new JSONObject()
+            .put("$type", "Ltol")
+            .put("quants", new JSONArray().put(quantifier))
+            .put("expr", bool(body ? "true" : "false"));
+    }
+
+    @Test
+    public void forallOverAgentTypeWithoutInstancesIsTrue() throws Exception {
+        JSONObject model = withoutReceiverInstance();
+        String output = transform(deserialize(modelWithSpec(model, quantifiedReceiverSpec("forall", false))));
+        TranslationTestModels.assertValid(output);
+        assertTrue(output, output.contains("LTLSPEC TRUE"));
+    }
+
+    @Test
+    public void existsOverAgentTypeWithoutInstancesIsFalse() throws Exception {
+        JSONObject model = withoutReceiverInstance();
+        String output = transform(deserialize(modelWithSpec(model, quantifiedReceiverSpec("exists", true))));
+        TranslationTestModels.assertValid(output);
+        assertTrue(output, output.contains("LTLSPEC FALSE"));
+    }
+
     private static JSONObject findFirst(Object value, String type) {
         if (value instanceof JSONObject) {
             JSONObject object = (JSONObject) value;

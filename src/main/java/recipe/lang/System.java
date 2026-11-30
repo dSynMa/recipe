@@ -254,6 +254,13 @@ public class System{
             instancesByAgent.computeIfAbsent(agentName, ignored -> new ArrayList<>()).add(instanceName);
             locationValues.add(instanceName);
         }
+        // Declared agent types without instances still need a type enum so
+        // quantifiers over them can expand to their Boolean identity.
+        JSONArray declaredAgents = obj.getJSONArray("agents");
+        for (int i = 0; i < declaredAgents.length(); i++) {
+            instancesByAgent.computeIfAbsent(declaredAgents.getJSONObject(i).getString("name"),
+                ignored -> new ArrayList<>());
+        }
         for (Map.Entry<String, List<String>> entry : instancesByAgent.entrySet()) {
             Enum agentEnum = new Enum(entry.getKey(), entry.getValue());
             modelContext.set(entry.getKey(), agentEnum);
