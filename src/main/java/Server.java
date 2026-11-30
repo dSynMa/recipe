@@ -22,11 +22,8 @@ import recipe.lang.types.Enum;
 import recipe.lang.utils.Pair;
 
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
 import java.lang.reflect.Method;
 import java.net.ServerSocket;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.Callable;
@@ -193,13 +190,7 @@ public class Server {
         if (!jsonInput) {
             return recipe.lang.System.parser().end().parse(script).get();
         }
-        String decoded = script.trim();
-        try {
-            decoded = URLDecoder.decode(decoded, StandardCharsets.UTF_8.name());
-        } catch (UnsupportedEncodingException e) {
-            throw e;
-        }
-        return RCheckInterop.parseAndDeserialize(decoded);
+        return RCheckInterop.parseAndDeserialize(script.trim());
     }
 
     @Route("/")

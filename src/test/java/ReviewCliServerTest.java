@@ -189,7 +189,7 @@ public class ReviewCliServerTest {
                 .start();
             String output = output(process);
             assertEquals(output, 0, process.waitFor());
-            assertEquals(output, cli.toAbsolutePath().toString(), output.trim());
+            assertEquals(output, cli.toRealPath().toString(), output.trim());
         } finally {
             deleteTree(directory);
         }

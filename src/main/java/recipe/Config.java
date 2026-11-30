@@ -6,8 +6,7 @@ import recipe.lang.types.Type;
 import recipe.lang.types.UnionType;
 import recipe.lang.utils.TypingContext;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLDecoder;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -35,16 +34,17 @@ public class Config {
      * by {@code recipe.lang.System.deserialize}. It ships next to the jar.
      */
     public static String getRcheckPath() {
-        String path = Config.class.getProtectionDomain().getCodeSource().getLocation().getPath();
         try {
-            String decodedPath = URLDecoder.decode(path, "UTF-8");
-            String parent = Path.of(decodedPath).getParent().toString();
-            Path file = Path.of(parent, "cli.js");
-            if (Files.exists(file)) {
-                return file.toString();
+            Path location = Path.of(Config.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            Path parent = location.getParent();
+            if (parent != null) {
+                Path file = parent.resolve("cli.js");
+                if (Files.exists(file)) {
+                    return file.toString();
+                }
             }
             return rcheckPath;
-        } catch (UnsupportedEncodingException e) {
+        } catch (URISyntaxException e) {
             e.printStackTrace();
             return rcheckPath;
         }
