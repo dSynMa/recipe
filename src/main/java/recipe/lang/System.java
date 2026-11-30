@@ -397,7 +397,7 @@ public class System{
                                             return val;
                                         }).seq(FailureParser.withMessage("Error in agent " + error.get() + " definition.")))))
                         .seq(labelledParser("system", "=", new LazyParser<Boolean>((Boolean b) -> {
-                            return AgentInstance.parser(agents.get()).separatedBy(CharacterParser.of('|').trim());
+                            return AgentInstance.listParser(agents.get());
                         }, true))
                                         .map((List<Object> values) -> {
                                             List<AgentInstance> agentInstances = new ArrayList<>();
