@@ -241,34 +241,38 @@ public class System{
             modelContext.remove(messageField);
         }
 
-        // AGENTS
-        JSONArray jAgents = obj.getJSONArray("agents");
-        Map<String, Agent> agents = new HashMap<>();
-        Map<Agent, List<String>> agentsToInstances = new HashMap<>();
-        for (int i = 0; i < jAgents.length(); i++) {
-            Agent agent = Agent.deserialize(jAgents.getJSONObject(i), modelContext, messageContext);
-            agents.put(agent.getName(), agent);
-            agentsToInstances.put(agent, new ArrayList<>());
-        }
-
         // INSTANCES
+        // Declare agent and instance names before agent deserialization so agent
+        // bodies can refer to concrete instances.
         JSONArray jInstances = obj.getJSONArray("system");
+        Map<String, List<String>> instancesByAgent = new LinkedHashMap<>();
+        List<String> locationValues = new ArrayList<>();
         for (int i = 0; i < jInstances.length(); i++) {
             JSONObject jInstance = jInstances.getJSONObject(i);
-            Agent agent = agents.get(jInstance.getJSONObject("agent").getString("$refText"));
-            agentsToInstances.get(agent).add(jInstance.getString("name"));
+            String agentName = jInstance.getJSONObject("agent").getString("$refText");
+            String instanceName = jInstance.getString("name");
+            instancesByAgent.computeIfAbsent(agentName, ignored -> new ArrayList<>()).add(instanceName);
+            locationValues.add(instanceName);
         }
-
-        // Declare instance names as enum values before deserializing instance
-        // initialisers, so they stay constants instead of becoming variables.
-        for (Agent agent : agentsToInstances.keySet()) {
-            Enum agentEnum = new Enum(agent.getName(), agentsToInstances.get(agent));
-            modelContext.set(agent.getName(), agentEnum);
-            messageContext.set(agent.getName(), agentEnum);
-            for (String instanceName : agentsToInstances.get(agent)) {
+        for (Map.Entry<String, List<String>> entry : instancesByAgent.entrySet()) {
+            Enum agentEnum = new Enum(entry.getKey(), entry.getValue());
+            modelContext.set(entry.getKey(), agentEnum);
+            messageContext.set(entry.getKey(), agentEnum);
+            for (String instanceName : entry.getValue()) {
                 modelContext.set(instanceName, agentEnum);
                 messageContext.set(instanceName, agentEnum);
             }
+        }
+        locationEnum.setValues(locationValues);
+
+        // AGENTS
+        JSONArray jAgents = obj.getJSONArray("agents");
+        Map<String, Agent> agents = new HashMap<>();
+        for (int i = 0; i < jAgents.length(); i++) {
+            Agent agent = Agent.deserialize(jAgents.getJSONObject(i), modelContext, messageContext);
+            agents.put(agent.getName(), agent);
+        }
+        for (Agent agent : agents.values()) {
             Config.addAgentTypeName(agent.getName(), agent);
         }
 
@@ -287,11 +291,6 @@ public class System{
         }
 
         Set<Agent> agentsSet = new HashSet<>(agents.values());
-        List<String> locationValues = new ArrayList<>();
-        for (List<String> instanceNames : agentsToInstances.values()) {
-            locationValues.addAll(instanceNames);
-        }
-        locationEnum.setValues(locationValues);
 
         // SPECS
         List<LTOL> specs = new ArrayList<>();
