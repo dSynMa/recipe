@@ -314,9 +314,9 @@ public class Server {
             toReturn += "}";
             return toReturn;
         } catch (ParseError parseError){
-            return "{ \"error\" : \"" + parseError.getFailure().toString() + "\"}";
+            return buildError(parseError.getFailure().toString());
         } catch (Exception e) {
-            return "{ \"error\" : \"" + e.getMessage() + "\"}";
+            return buildError(Objects.toString(e.getMessage(), e.toString()));
         }
     }
 
@@ -343,9 +343,9 @@ public class Server {
 
             return "[" + String.join(", ", svgs) + "]";
         } catch (ParseError parseError){
-            return "{ \"error\" : \"" + parseError.getFailure().toString() + "\"}";
+            return buildError(parseError.getFailure().toString());
         } catch (Exception e) {
-            return "{ \"error\" : \"" + e.getMessage() + "\"}";
+            return buildError(Objects.toString(e.getMessage(), e.toString()));
         }
     }
 
@@ -509,7 +509,7 @@ public class Server {
             jsonObject.put("error", parseError.getFailure().toString());
             return jsonObject.toString();
         } catch (Exception e) {
-            return "{ \"error\" : \"" + e.getMessage() + "\"}";
+            return buildError(Objects.toString(e.getMessage(), e.toString()));
         }
     }
 
@@ -541,7 +541,7 @@ public class Server {
             jsonObject.put("error", parseError.getFailure().toString());
             return jsonObject.toString();
         } catch (Exception e) {
-            return "{ \"error\" : \"" + e.getMessage() + "\"}";
+            return buildError(Objects.toString(e.getMessage(), e.toString()));
         }
     }
 
