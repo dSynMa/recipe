@@ -134,11 +134,15 @@ public abstract class Process {
      * <p>Both GET and SUPPLY payloads are deserialized; get/supply therefore
      * carry message maps in both directions.
      */
-    public static Process deserialize(JSONObject jProc, TypingContext ctx) throws Exception {
+    public static Process deserialize(JSONObject jProc, TypingContext processContext,
+                                      TypingContext assignmentContext) throws Exception {
         String type = jProc.getString("$type");
         String label = jProc.optString("name");
         if (type.equals("Send") || type.equals("Receive") || type.equals("Get") || type.equals("Supply")) {
-            Expression psi = Deserialization.deserializeExpr(jProc.getJSONObject("psi"), ctx);
+            boolean send = type.equals("Send");
+            TypingContext psiContext = send ? assignmentContext : processContext;
+            TypingContext updateContext = send ? assignmentContext : processContext;
+            Expression psi = Deserialization.deserializeExpr(jProc.getJSONObject("psi"), psiContext);
             Map<String, Expression> update = new HashMap<>();
             JSONArray jUpdate = jProc.getJSONArray("update");
             for (int i = 0; i < jUpdate.length(); i++) {
@@ -147,7 +151,7 @@ public abstract class Process {
                 if (lhs.equals(Config.myselfKeyword)) {
                     throw new IllegalArgumentException("Cannot assign to '" + Config.myselfKeyword + "'.");
                 }
-                Expression rhs = Deserialization.deserializeExpr(jAssign.getJSONObject("right"), ctx);
+                Expression rhs = Deserialization.deserializeExpr(jAssign.getJSONObject("right"), updateContext);
                 update.put(lhs, rhs);
             }
 
@@ -158,7 +162,7 @@ public abstract class Process {
                     chanExpr = new TypedValue<Enum>(Enum.getEnum(Config.channelLabel), Config.broadcast);
                 } else {
                     chanExpr = Deserialization.deserializeRef(
-                        jChanExpr.getJSONObject("channel").getString("$refText"), ctx);
+                        jChanExpr.getJSONObject("channel").getString("$refText"), assignmentContext);
                 }
             }
 
@@ -174,7 +178,7 @@ public abstract class Process {
                     if ("Myself".equals(jPredicate.optString("$type"))) {
                         location = new SelfLocation();
                     } else {
-                        Expression predicate = Deserialization.deserializeExpr(jPredicate, ctx);
+                        Expression predicate = Deserialization.deserializeExpr(jPredicate, assignmentContext);
                         if (predicate instanceof TypedVariable) {
                             TypedVariable tv = (TypedVariable) predicate;
                             if (tv.getType() != null
@@ -194,7 +198,7 @@ public abstract class Process {
                     } else if (name.equals("any")) {
                         location = new AnyLocation();
                     } else {
-                        Type locationType = ctx.get(name);
+                        Type locationType = assignmentContext.get(name);
                         if (locationType == null) {
                             throw new ParsingException("Unknown location variable '" + name + "'");
                         }
@@ -211,7 +215,7 @@ public abstract class Process {
                 for (int i = 0; i < jData.length(); i++) {
                     JSONObject jAssign = jData.getJSONObject(i);
                     String lhs = jAssign.getJSONObject("left").getString("$refText");
-                    Expression rhs = Deserialization.deserializeExpr(jAssign.getJSONObject("right"), ctx);
+                    Expression rhs = Deserialization.deserializeExpr(jAssign.getJSONObject("right"), assignmentContext);
                     message.put(lhs, rhs);
                 }
             }
@@ -219,7 +223,7 @@ public abstract class Process {
             BasicProcess action;
             if (type.equals("Send")) {
                 Expression sendGuard = Deserialization.deserializeExpr(
-                    jProc.getJSONObject("sendGuard"), ctx);
+                    jProc.getJSONObject("sendGuard"), assignmentContext);
                 action = new SendProcess(label, psi, chanExpr, message, update,
                     (Expression<Boolean>) sendGuard);
             } else if (type.equals("Receive")) {
@@ -229,17 +233,17 @@ public abstract class Process {
             } else {
                 action = new SupplyProcess(label, psi, location, message, update);
             }
-            return applyFeasibilityConstraints(action, ctx, ctx);
+            return applyFeasibilityConstraints(action, processContext, processContext);
         }
         if (type.equals("Rep")) {
-            return new Iterative(deserialize(jProc.getJSONObject("process"), ctx));
+            return new Iterative(deserialize(jProc.getJSONObject("process"), processContext, assignmentContext));
         }
         if (type.equals("Choice") || type.equals("Sequence")) {
-            Process left = deserialize(jProc.getJSONObject("left"), ctx);
+            Process left = deserialize(jProc.getJSONObject("left"), processContext, assignmentContext);
             if (!jProc.has("right")) {
                 return left;
             }
-            Process right = deserialize(jProc.getJSONObject("right"), ctx);
+            Process right = deserialize(jProc.getJSONObject("right"), processContext, assignmentContext);
             switch (type) {
                 case "Choice":
                     return new Choice(left, right);

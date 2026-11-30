@@ -275,17 +275,29 @@ public class ReviewJsonPathTest {
     }
 
     @Test
-    public void messageFieldsAreRejectedInObservations() throws Exception {
+    public void messageFieldsAreAllowedInObservationDescriptors() throws Exception {
         JSONObject observation = new JSONObject()
             .put("$type", "Ref")
-            .put("variable", new JSONObject().put("$refText", "NAME"));
+            .put("variable", new JSONObject().put("$refText", "A"));
         JSONObject diamond = new JSONObject()
             .put("$type", "Diamond")
             .put("obs", observation)
             .put("expr", bool("true"));
+        JSONObject model = resource("/recipe/analysis/deserialization/broadcast.json");
+
+        String output = transform(deserialize(modelWithSpec(model, spec(diamond))));
+        TranslationTestModels.assertValid(output);
+    }
+
+    @Test
+    public void messageFieldsAreRejectedInPlainSpecExpressions() throws Exception {
+        JSONObject field = new JSONObject()
+            .put("$type", "Ref")
+            .put("variable", new JSONObject().put("$refText", "A"));
+        JSONObject model = resource("/recipe/analysis/deserialization/broadcast.json");
 
         assertThrows(Exception.class, () ->
-            System.deserialize(modelWithSpec(twoway(), spec(diamond))));
+            System.deserialize(modelWithSpec(model, spec(field))));
     }
 
     @Test
@@ -464,6 +476,27 @@ public class ReviewJsonPathTest {
         String output = transform(deserialize(modelWithSpec(model, spec(diamond))));
         TranslationTestModels.assertValid(output);
         TranslationTestModels.assertCtl(output, "EX obs0", true);
+    }
+
+
+    @Test
+    public void messageFieldsAreRejectedInReceiveGuards() throws Exception {
+        JSONObject model = resource("/recipe/analysis/deserialization/broadcast.json");
+        model.getJSONArray("agents").getJSONObject(0).put("recvguard", new JSONObject()
+            .put("$type", "Ref")
+            .put("variable", new JSONObject().put("$refText", "A")));
+
+        assertThrows(Exception.class, () -> System.deserialize(model));
+    }
+
+    @Test
+    public void messageFieldsAreRejectedInInstanceInitializers() throws Exception {
+        JSONObject model = resource("/recipe/analysis/deserialization/broadcast.json");
+        model.getJSONArray("system").getJSONObject(0).put("init", new JSONObject()
+            .put("$type", "Ref")
+            .put("variable", new JSONObject().put("$refText", "A")));
+
+        assertThrows(Exception.class, () -> System.deserialize(model));
     }
 
     private static JSONObject findFirst(Object value, String type) {

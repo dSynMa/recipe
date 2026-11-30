@@ -299,12 +299,20 @@ public class Deserialization {
     }
 
     public static LTOL deserializeLTOL(JSONObject jPhi, TypingContext parentContext) throws Exception {
+        return deserializeLTOL(jPhi, parentContext, parentContext);
+    }
+
+    public static LTOL deserializeLTOL(JSONObject jPhi, TypingContext parentContext,
+                                       TypingContext observationContext) throws Exception {
         String type = jPhi.getString("$type");
         LTOL phi;
         Expression obs;
         TypingContext ctx = new TypingContext();
         ctx.setAll(parentContext);
         ctx.set(Config.chanLabel, Enum.getEnum(Config.channelLabel));
+        TypingContext obsCtx = new TypingContext();
+        obsCtx.setAll(observationContext);
+        obsCtx.set(Config.chanLabel, Enum.getEnum(Config.channelLabel));
 
         JSONArray jQuants = jPhi.optJSONArray("quants");
         List<TypedVariable> quantVars = new ArrayList<>();
@@ -324,8 +332,9 @@ public class Deserialization {
                 }
                 quantVars.add(new TypedVariable<Type>(qType, qName));
                 ctx.set(qName, qType);
+                obsCtx.set(qName, qType);
             }
-            LTOL result = deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx);
+            LTOL result = deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx, obsCtx);
             // Quantifiers are written left-to-right; the leftmost is outermost.
             for (int i = jQuants.length() - 1; i >= 0; i--) {
                 JSONObject jq = jQuants.getJSONObject(i);
@@ -345,24 +354,24 @@ public class Deserialization {
 
         switch (type) {
             case "Ltol":
-                return deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx);
+                return deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx, obsCtx);
             case "Globally":
-                return new Globally(deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx));
+                return new Globally(deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx, obsCtx));
             case "Finally":
-                return new Eventually(deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx));
+                return new Eventually(deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx, obsCtx));
             case "Next":
-                return new Next(deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx));
+                return new Next(deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx, obsCtx));
             case "Neg":
-                return new recipe.lang.ltol.Not(deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx));
+                return new recipe.lang.ltol.Not(deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx, obsCtx));
             case "CompoundExpr":
             case "BinExpr":
             case "Comparison":
-                LTOL lhs = deserializeLTOLorExpr(jPhi.getJSONObject("left"), ctx);
+                LTOL lhs = deserializeLTOLorExpr(jPhi.getJSONObject("left"), ctx, obsCtx);
                 if (!jPhi.has(("operator"))) {
                     return lhs;
 
                 }
-                LTOL rhs = deserializeLTOLorExpr(jPhi.getJSONObject("right"), ctx);
+                LTOL rhs = deserializeLTOLorExpr(jPhi.getJSONObject("right"), ctx, obsCtx);
                 String op = jPhi.getString("operator");
                 switch (op) {
                     case "&":
@@ -394,16 +403,16 @@ public class Deserialization {
                         throw new Exception("Unexpected operator " + op);
                 }
             case "Diamond":
-                obs = deserializeExpr(jPhi.getJSONObject("obs"), ctx);
-                phi = deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx);
+                obs = deserializeExpr(jPhi.getJSONObject("obs"), obsCtx);
+                phi = deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx, obsCtx);
                 return new Necessary(new Observation(obs), phi);
             case "Box":
-                obs = deserializeExpr(jPhi.getJSONObject("obs"), ctx);
-                phi = deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx);
+                obs = deserializeExpr(jPhi.getJSONObject("obs"), obsCtx);
+                phi = deserializeLTOLorExpr(jPhi.getJSONObject("expr"), ctx, obsCtx);
                 return new Possibly(new Observation(obs), phi);
             case "Expr":
                 try {
-                    return deserializeLTOL(jPhi.getJSONObject("left"), ctx);
+                    return deserializeLTOL(jPhi.getJSONObject("left"), ctx, obsCtx);
                 }
                 catch (ParsingException e) {
                     return new Atom(deserializeExpr(jPhi.getJSONObject("left"), ctx));
@@ -414,11 +423,16 @@ public class Deserialization {
     }
 
     public static LTOL deserializeLTOLorExpr(JSONObject jPhi, TypingContext ctx) throws Exception {
+        return deserializeLTOLorExpr(jPhi, ctx, ctx);
+    }
+
+    public static LTOL deserializeLTOLorExpr(JSONObject jPhi, TypingContext ctx,
+                                             TypingContext observationContext) throws Exception {
         try {
             Expression expr = deserializeExpr(jPhi, ctx);
             return new Atom(expr);
         } catch (ParsingException notAnExpression) {
-            return deserializeLTOL(jPhi, ctx);
+            return deserializeLTOL(jPhi, ctx, observationContext);
         }
     }
 }

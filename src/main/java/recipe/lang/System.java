@@ -226,12 +226,21 @@ public class System{
             }
         }
 
+        // Message fields are only visible in interaction guards, updates and
+        // observation descriptors, not in agent-local expressions.
+        TypingContext messageContext = ctx;
+        TypingContext modelContext = new TypingContext();
+        modelContext.setAll(ctx);
+        for (String messageField : msgStruct.keySet()) {
+            modelContext.remove(messageField);
+        }
+
         // AGENTS
         JSONArray jAgents = obj.getJSONArray("agents");
         Map<String, Agent> agents = new HashMap<>();
         Map<Agent, List<String>> agentsToInstances = new HashMap<>();
         for (int i = 0; i < jAgents.length(); i++) {
-            Agent agent = Agent.deserialize(jAgents.getJSONObject(i), ctx);
+            Agent agent = Agent.deserialize(jAgents.getJSONObject(i), modelContext, messageContext);
             agents.put(agent.getName(), agent);
             agentsToInstances.put(agent, new ArrayList<>());
         }
@@ -248,9 +257,11 @@ public class System{
         // initialisers, so they stay constants instead of becoming variables.
         for (Agent agent : agentsToInstances.keySet()) {
             Enum agentEnum = new Enum(agent.getName(), agentsToInstances.get(agent));
-            ctx.set(agent.getName(), agentEnum);
+            modelContext.set(agent.getName(), agentEnum);
+            messageContext.set(agent.getName(), agentEnum);
             for (String instanceName : agentsToInstances.get(agent)) {
-                ctx.set(instanceName, agentEnum);
+                modelContext.set(instanceName, agentEnum);
+                messageContext.set(instanceName, agentEnum);
             }
             Config.addAgentTypeName(agent.getName(), agent);
         }
@@ -261,7 +272,7 @@ public class System{
             Agent agent = agents.get(jInstance.getJSONObject("agent").getString("$refText"));
             String name = jInstance.getString("name");
             TypingContext instanceCtx = new TypingContext();
-            instanceCtx.setAll(ctx);
+            instanceCtx.setAll(modelContext);
             for (TypedVariable tv : agent.getStore().getAttributes().values()) {
                 instanceCtx.set(tv.getName(), tv.getType());
             }
@@ -282,7 +293,7 @@ public class System{
             JSONArray jSpecs = obj.getJSONArray("specs");
             specs = new ArrayList<>(jSpecs.length());
             for (int i = 0; i < jSpecs.length(); i++) {
-                specs.add(Deserialization.deserializeLTOL(jSpecs.getJSONObject(i), ctx));
+                specs.add(Deserialization.deserializeLTOL(jSpecs.getJSONObject(i), modelContext, messageContext));
             }
         }
 

@@ -277,21 +277,28 @@ public class Agent {
         return agent;
     }
 
-    public static Agent deserialize(JSONObject jAgent, TypingContext parentContext) throws Exception {
+    public static Agent deserialize(JSONObject jAgent, TypingContext modelContext,
+                                    TypingContext messageContext) throws Exception {
         Deserialization.checkType(jAgent, "Agent");
         String name = jAgent.getString("name");
         Map<String, TypedVariable> localVars = new HashMap<>();
         TypingContext context = new TypingContext();
-        if (parentContext != null) {
-            context.setAll(parentContext);
+        TypingContext processContext = new TypingContext();
+        if (modelContext != null) {
+            context.setAll(modelContext);
+        }
+        if (messageContext != null) {
+            processContext.setAll(messageContext);
         }
         TypingContext.UsageTracker usage = new TypingContext.UsageTracker();
         context.setUsage(usage);
+        processContext.setUsage(usage);
 
         // Every agent can read its own instance name; it only enters the store
         // when the agent actually needs it.
         Type locationEnum = recipe.lang.types.Enum.getEnum(Config.locationLabel);
         context.set(Config.myselfKeyword, locationEnum);
+        processContext.set(Config.myselfKeyword, locationEnum);
 
         if (jAgent.has("locals")) {
             JSONArray jLocals = jAgent.getJSONArray("locals");
@@ -300,6 +307,7 @@ public class Agent {
                 String locName = local.getString("name");
                 Type type = Deserialization.deserializeType(local);
                 context.set(locName, type);
+                processContext.set(locName, type);
                 localVars.put(locName, new TypedVariable<Type>(type, locName));
             }
         }
@@ -326,11 +334,11 @@ public class Agent {
         if (jAgent.has("recvguard")) {
             recvGuard = Deserialization.deserializeExpr(jAgent.getJSONObject("recvguard"), context);
         }
-        Process repeat = Process.deserialize(jAgent.getJSONObject("repeat"), context);
+        Process repeat = Process.deserialize(jAgent.getJSONObject("repeat"), processContext, context);
 
         boolean usesLocation = localVars.values().stream()
                 .anyMatch(variable -> locationEnum.equals(variable.getType()))
-            || (parentContext != null && parentContext.getVarType().values().stream()
+            || (messageContext != null && messageContext.getVarType().values().stream()
                 .anyMatch(locationEnum::equals));
         if (usage.uses(Config.myselfKeyword) || usesLocation) {
             localVars.put(Config.myselfKeyword,
