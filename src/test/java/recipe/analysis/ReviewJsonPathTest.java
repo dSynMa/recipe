@@ -327,8 +327,12 @@ public class ReviewJsonPathTest {
     public void jsonGetMyselfIsRejectedLikeGetSelf() throws Exception {
         System system = deserialize(
             resource("/recipe/analysis/review/get-myself.json"));
-        Exception failure = assertThrows(Exception.class, () -> ToNuXmv.transform(system));
-        assertEquals("GET@SELF is not allowed.", failure.getMessage());
+        Exception translation = assertThrows(Exception.class, () -> ToNuXmv.transform(system));
+        assertEquals("GET@SELF is not allowed.", translation.getMessage());
+
+        Exception interpreter = assertThrows(Exception.class,
+            () -> new recipe.interpreter.Interpreter(system));
+        assertEquals("GET@SELF is not allowed.", interpreter.getMessage());
     }
 
     @Test
